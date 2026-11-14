@@ -18,16 +18,17 @@ namespace Mapster.EFCore
 
             if (config == null)
             {
-                config = MapsterGlobalConfig.GlobalSettings
-                .Clone()
-                .ForType(source.ElementType, typeof(TDestination))
-                .Config;
+                config = MapsterGlobalConfig.GlobalSettings.Clone();
+                config.ForType(source.ElementType, typeof(TDestination));
+               // .Config;
 
                 var mapTuple = new TypeTuple(source.ElementType, typeof(TDestination));
 
                 TypeAdapterRule rule;
 
-                var ruleMap = config.MappingCache.GetRuleMap;
+                var snapshot = config.GetSnapshot;
+
+                var ruleMap = snapshot.RuleMap;
 
                 ruleMap.TryGetValue(mapTuple, out rule);
 
@@ -50,9 +51,9 @@ namespace Mapster.EFCore
             }
             else
             {
-                config = config.Clone()
-                    .ForType(source.ElementType, typeof(TDestination))
-                    .Config;
+                config = config.Clone();
+                config.ForType(source.ElementType, typeof(TDestination));
+                   // .Config;
             }
             
             return source.ProjectToType<TDestination>(config);

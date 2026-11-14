@@ -1,10 +1,14 @@
-﻿using Mapster.Cache;
+﻿using Mapster.Adapters;
+using Mapster.Cache;
 using Mapster.Models;
+using Mapster.TypeAdapterConfigs.Builders;
 using Mapster.TypeAdapterSetters;
 using Mapster.Utils;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Data;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -12,17 +16,17 @@ using System.Runtime.CompilerServices;
 
 namespace Mapster
 {
-    public class TypeAdapterConfig : ITypeAdapterConfig
+    public class TypeAdapterConfig : ITypeAdapterConfig, ITypeAdapterConfigSettingsProducer
     {
-        [Obsolete($"This will be removed in version 11. Use {nameof(MapsterGlobalConfig)}.RulesTemplate")]
+        [Obsolete($"This will be removed in version 11. Use {nameof(MapsterGlobalConfig)}.{nameof(MapsterGlobalConfig.RulesTemplate)}")]
         public static IReadOnlyCollection<TypeAdapterRule> RulesTemplate => MapsterGlobalConfig.RulesTemplate;
 
-        [Obsolete($"This will be removed in version 11. Use {nameof(MapsterGlobalConfig)}.GlobalSettings")]
+        [Obsolete($"This will be removed in version 11. Use {nameof(MapsterGlobalConfig)}.{nameof(MapsterGlobalConfig.GlobalSettings)}")]
         public static TypeAdapterConfig GlobalSettings => MapsterGlobalConfig.GlobalSettings;
 
         private readonly TypeTuple _defaultSetterTuple = TypeTuple.Create<MapsterCacheMarker, DefaultOnlySetter>();
 
-        public SettingsCacheStorage MappingCache { get;}
+        internal SettingsCacheStorage MappingCache { get;}
 
         public bool RequireDestinationMemberSource { get => MappingCache.GetBoolSetting(nameof(RequireDestinationMemberSource)); set => MappingCache.SetBoolSetting(nameof(RequireDestinationMemberSource), value); }
         public bool RequireExplicitMapping { get => MappingCache.GetBoolSetting(nameof(RequireExplicitMapping)); set => MappingCache.SetBoolSetting(nameof(RequireExplicitMapping), value); }
@@ -34,25 +38,51 @@ namespace Mapster
 
 
 
+        public Func<LambdaExpression, Delegate> Compiler { get => MappingCache.GetCompiler; set => MappingCache.SetCompiler(value); }
 
-        public Func<LambdaExpression, Delegate> Compiler { get; set; } = lambda => lambda.Compile();
-
-        [Obsolete($"This will be removed in version 11. Use {nameof(MappingCache)}.Rules")]
-        public IList<TypeAdapterRule> Rules => MappingCache.Rules.ToList();
+        [Obsolete($"This will be removed in version 11. Use {nameof(GetSnapshot)}.{nameof(ITypeAdapterConfigSnapshot.Rules)}")]
+        public IList<TypeAdapterRule> Rules => GetSnapshot.Rules.ToImmutableList();
         public DefaultOnlySetter Default => MappingCache.GetForTypeSetter(_defaultSetterTuple, this);
-        public ConcurrentDictionary<TypeTuple, TypeAdapterRule> RuleMap { get; internal set; } = new ConcurrentDictionary<TypeTuple, TypeAdapterRule>();
 
+        [Obsolete($"This will be removed in version 11. Use {nameof(GetSnapshot)}.{nameof(ITypeAdapterConfigSnapshot.RuleMap)}")]
+        public IReadOnlyDictionary<TypeTuple, TypeAdapterRule> RuleMap => GetSnapshot.RuleMap;
         public TypeAdapterConfig()
         {
             MappingCache = new(MapsterGlobalConfig.RulesTemplate, this);
             MappingCache.GetNewConfigSetter(_defaultSetterTuple, this);
             MappingCache.SetBoolSetting(nameof(AllowImplicitSourceInheritance), true);
+            MappingCache.SetCompiler(lambda => lambda.Compile());
         }
 
-        internal TypeAdapterConfig(TypeAdapterConfigSnapshot snapshot)
+        internal TypeAdapterConfig(ITypeAdapterConfigSnapshot snapshot)
         {
             MappingCache = new(snapshot, this);
         }
+
+        #region SettingsState
+        public void AddRule(TypeAdapterRule rule)
+        {
+            MappingCache.AddCustomRule(rule);
+        }
+
+        public void AddRulesRange(IEnumerable<TypeAdapterRule> rules)
+        {
+            throw new NotImplementedException();
+        }
+
+        public void AddAdapter(BaseAdapter adapter)
+        {
+            MappingCache.AddAdapter(adapter);
+        }
+
+        public void AddAdapterssRange(IEnumerable<BaseAdapter> adapters)
+        {
+            throw new NotImplementedException();
+        }
+
+        #endregion SettingsState
+
+        #region SetterSettings
 
         /// <summary>
         /// allows you to specify conditions for when a mapping should occur based on source and destination types and the mapping type.
@@ -66,7 +96,7 @@ namespace Mapster
                 Priority = arg => canMap(arg.SourceType, arg.DestinationType, arg.MapType) ? (int?)25 : null
             };
             //Rules.LockAdd(rule);
-            MappingCache.AddRule(rule);
+            MappingCache.AddCustomRule(rule);
             return new TypeAdapterSetter((TypeAdapterSettings)rule.Settings, this);
         }
 
@@ -83,7 +113,7 @@ namespace Mapster
                 Priority = arg => canMap(arg) ? (int?)25 : null
             };
             //Rules.LockAdd(rule);
-            MappingCache.AddRule(rule);
+            MappingCache.AddCustomRule(rule);
             return new TypeAdapterSetter((TypeAdapterSettings)rule.Settings, this);
         }
 
@@ -166,7 +196,9 @@ namespace Mapster
             //var settings = GetSettings(key);
             return MappingCache.GetForDestinationTypeSetter(new TypeTuple(typeof(void), destinationType), this);
         }
+        #endregion SetterSettings
 
+        #region Compile
         /// <summary>
         /// Validates and cache mapping instructions.
         /// </summary>
@@ -174,40 +206,10 @@ namespace Mapster
         /// <exception cref="AggregateException"></exception>
         public void Compile(bool failFast = true)
         {
-            var exceptions = new List<Exception>();
-            var conf = GetSnapshot;
-
-            var keys = conf.RuleMap.Keys.ToList();
-
-            foreach (var key in keys)
-            {
-                try
-                {
-                    if (key.Source == typeof(void))
-                        continue;
-
-                    if (key.Source.ContainsGenericParameters || key.Destination.ContainsGenericParameters)
-                        continue;
-                    Compiler(conf.CreateMapExpression(key, MapType.Map));
-                    Compiler(conf.CreateMapExpression(key, MapType.MapToTarget));
-                    //_mapDict[key] = Compiler(CreateMapExpression(key, MapType.Map));
-                    //_mapToTargetDict[key] = Compiler(CreateMapExpression(key, MapType.MapToTarget));
-                }
-                catch (Exception ex)
-                {
-                    if (failFast)
-                    {
-                        throw;
-                    }
-
-                    exceptions.Add(ex);
-                }
-            }
-
-            if (exceptions.Count > 0)
-            {
-                throw new AggregateException(exceptions);
-            }
+            if (this == MapsterGlobalConfig.GlobalSettings)
+                (MapsterGlobalConfig.GlobalSettings.GetGlobalSnapshot as TypeAdapterGlobalConfigSnapshot)?.Compile(failFast);
+            else
+                GetSnapshot.Compile(failFast);
         }
 
 
@@ -216,16 +218,24 @@ namespace Mapster
         /// </summary>
         /// <param name="sourceType">Source type to compile.</param>
         /// <param name="destinationType">Destination type to compile.</param>
-        public void Compile(Type sourceType, Type destinationType)
+        public void CompileToSettingsSetters(Type sourceType, Type destinationType)
         {
-            var tuple = new TypeTuple(sourceType, destinationType);
+            if(this == MapsterGlobalConfig.GlobalSettings)
+                GetGlobalSnapshot.Compile(sourceType, destinationType);
+            else
+            //var tuple = new TypeTuple(sourceType, destinationType);
+                GetSnapshot.Compile(sourceType, destinationType);
 
-
-            Compiler(GetSnapshot.CreateMapExpression(tuple, MapType.Map));
-            Compiler(GetSnapshot.CreateMapExpression(tuple, MapType.MapToTarget));
+           // Compiler(GetSnapshot.CreateMapExpression(tuple, MapType.Map));
+           //Compiler(GetSnapshot.CreateMapExpression(tuple, MapType.MapToTarget));
         }
 
-
+        //Always for Benchmarks
+        [Obsolete($"SUse {nameof(TypeAdapterConfig.CompileToSettingsSetters)}")]
+        public void Compile(Type sourceType, Type destinationType)
+        {
+            CompileToSettingsSetters(sourceType, destinationType);
+        }
         /// <summary>
         /// Validates and cache mapping instructions for queryable.
         /// </summary>
@@ -244,13 +254,14 @@ namespace Mapster
         /// </summary>
         /// <param name="sourceType">Source type to compile.</param>
         /// <param name="destinationType">Destination type to compile.</param>
-        public void CompileProjection(Type sourceType, Type destinationType)
+        public void CompileProjectionToSettingsSetters(Type sourceType, Type destinationType)
         {
             var tuple = new TypeTuple(sourceType, destinationType);
             //  _projectionDict[tuple] = CreateProjectionCallExpression(tuple);
         }
+        #endregion Compile
 
-
+        #region Scan&Apply
         /// <summary>
         /// Scans and registers mappings from specified assemblies.
         /// </summary>
@@ -284,10 +295,14 @@ namespace Mapster
         /// <param name="registers">collection of IRegister interface to apply mapping.</param>
         public void Apply(IEnumerable<IRegister> registers)
         {
+            var tempconfig = new BuilderTypeAdapterConfig();
+
             foreach (IRegister register in registers)
             {
-                register.Register(this);
+                register.Register(tempconfig);
             }
+
+            MappingCache.ApplyPatch(tempconfig);
         }
 
 
@@ -297,13 +312,18 @@ namespace Mapster
         /// <param name="registers">IRegister interface params to apply mapping.</param>
         public void Apply(params IRegister[] registers)
         {
+            var tempconfig = new BuilderTypeAdapterConfig();
+
             foreach (IRegister register in registers)
             {
-                register.Register(this);
+                register.Register(tempconfig);
             }
+
+            MappingCache.ApplyPatch(tempconfig);
         }
+        #endregion Scan&Apply
 
-
+        #region Clear
         /// <summary>
         /// Clears all type mapping rules and settings
         /// </summary>
@@ -333,15 +353,9 @@ namespace Mapster
             //_projectionDict.TryRemove(key, out _);
             //_dynamicMapDict.TryRemove(key, out _);
         }
+        #endregion Clear
 
-        //private s
-
-        //private static readonly Lazy<TypeAdapterConfig> _cloneConfig = new Lazy<TypeAdapterConfig>(() =>
-        //{
-        //    return new TypeAdapterConfig(this.GetSnapshot);
-        //});
-
-
+        #region Clone&Fork
         /// <summary>
         /// Clones the current TypeAdapterConfig.
         /// </summary>
@@ -356,9 +370,11 @@ namespace Mapster
             // throw new NotImplementedException();
         }
 
+        private ConcurrentDictionary<string, ITypeAdapterConfig>? _inlineConfigs;
+        private ConcurrentDictionary<string, ITypeAdapterConfig> InlineConfigs =>
+            _inlineConfigs ??= new ConcurrentDictionary<string, ITypeAdapterConfig>();
 
-
-        public ITypeAdapterConfig Fork(Action<ITypeAdapterConfig> action,
+        public ITypeAdapterConfigGetSnapshot Fork(Action<ITypeAdapterConfigSettingsProducer> action,
 #if !NET40
             [CallerFilePath]
 #endif
@@ -371,14 +387,121 @@ namespace Mapster
             var key = $"{key1}|{key2}";
 
 
-            var cloned = Clone();
-            action(cloned);
-            return cloned;
+            return InlineConfigs.GetOrAdd(key, _ =>
+            {
+                var cloned = Clone();
+                action(cloned);
+                return cloned;
+            });
 
             // throw new NotImplementedException();
         }
 
-        public TypeAdapterConfigSnapshot GetSnapshot => MappingCache.CurrentSnapshot;
+        ITypeAdapterConfig ITypeAdapterConfig.Fork(Action<ITypeAdapterConfig> action,
+#if !NET40
+            [CallerFilePath]
+#endif
+            string key1 = "",
+#if !NET40
+            [CallerLineNumber]
+#endif
+            int key2 = 0)
+        {
+            var key = $"{key1}|{key2}";
+
+
+            return InlineConfigs.GetOrAdd(key, _ =>
+            {
+                var cloned = Clone();
+                action(cloned);
+                return cloned;
+            });
+
+            // throw new NotImplementedException();
+        }
+
+
+
+        public TypeAdapterSetter<TSource, TDestination> TwoWaysForType<TSource, TDestination>()
+        {
+           return this.ForType<TSource, TDestination>();
+        }
+
+        #endregion Clone&Fork
+
+
+        #region Scan&ApplyBuilder
+        public IList<IRegisterBuilder> ScanBuilders(params Assembly[] assemblies)
+        {
+            List<IRegisterBuilder> registers = assemblies.Select(assembly => assembly.GetLoadableTypes()
+                .Where(x => typeof(IRegisterBuilder).GetTypeInfo().IsAssignableFrom(x.GetTypeInfo()) && x.GetTypeInfo().IsClass && !x.GetTypeInfo().IsAbstract))
+                .SelectMany(registerTypes =>
+                    registerTypes.Select(registerType => (IRegisterBuilder)Activator.CreateInstance(registerType))).ToList();
+
+            Apply(registers);
+            return registers;
+        }
+
+        public void Apply(IEnumerable<IRegisterBuilder> registers)
+        {
+            var builder = new TypeAdapterConfigInitBuilder();
+
+            foreach (IRegisterBuilder register in registers)
+            {
+                register.Register(builder);
+            }
+
+            var result = builder.Build().Config;
+
+            MappingCache.ApplyPatch(result);
+        }
+
+
+        #endregion Scan&ApplyBuilder
+        private ConcurrentQueue<TypeAdapterConfigPatchBuilder> _patches = new();
+
+        internal TypeAdapterConfigPatchBuilder Patch 
+        { get
+            {
+                var patch = TypeAdapterConfigPatchBuilder.Create();
+                _patches.Enqueue(patch);
+                return patch;
+            } 
+        }
+
+        internal bool TryPatchApply(out TypeAdapterConfigSnapshot snapshot)
+        {
+            if(_patches.TryDequeue(out var patch))
+            {
+                var result = patch.Build();
+                snapshot = MappingCache.ApplyPatch(result.Config);
+
+                return true;
+            }
+            else
+            {
+                snapshot = GetSnapshot;
+                return false;
+            }
+                
+        }
+
+        public void PatchApply(out TypeAdapterConfigSnapshot snapshot, Action<TypeAdapterConfigPatchBuilder> patchAction)
+        {
+            var patch = TypeAdapterConfigPatchBuilder.Create();
+            patchAction(patch);
+            var result = patch.Build();
+
+            snapshot = MappingCache.ApplyPatch(result.Config);
+        }
+
+
+        public TypeAdapterConfigSnapshot GetSnapshot => MappingCache.GetSnapshot;
+        internal ITypeAdapterConfigSnapshot GetGlobalSnapshot => MappingCache.GetGlobalSnapshot;
+
+        ITypeAdapterConfigSnapshot ITypeAdapterConfigGetSnapshot.GetSnapshot => MappingCache.GetSnapshot;
+
+       // ITypeAdapterConfigSnapshot ITypeAdapterConfigGetGolbalSnapshot.GetGlobalSnapshot => MappingCache.GetGlobalSnapshot;
     }
 
     public static class TypeAdapterConfig<TSource, TDestination>

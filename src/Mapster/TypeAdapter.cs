@@ -2,9 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Reflection;
-using Mapster.Models;
-using Mapster.Utils;
 
 namespace Mapster
 {
@@ -40,11 +37,13 @@ namespace Mapster
         /// <param name="config">Configuration</param>
         /// <returns>Adapted destination type.</returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static TDestination? Adapt<TDestination>(this object? source, ITypeAdapterConfig config)
+        public static TDestination? Adapt<TDestination>(this object? source, ITypeAdapterConfigGetSnapshot config)
         {
             // ReSharper disable once ConditionIsAlwaysTrueOrFalse
 
-            var snapshot = config.GetSnapshot;
+            var snapshot = config != MapsterGlobalConfig.GlobalSettings ? config.GetSnapshot
+                         : MapsterGlobalConfig.GlobalSettings.GetGlobalSnapshot;
+
             return source.Adapt<TDestination>(snapshot);
         }
 
@@ -57,12 +56,7 @@ namespace Mapster
         /// <returns>Adapted destination type.</returns>
         public static TDestination Adapt<TSource, TDestination>(this TSource source)
         {
-            var config = MapsterGlobalConfig.GlobalSettings.GetSnapshot;
-            var fn = config.GetMapFunction<TSource, TDestination>();
-
-            return fn(source);
-
-            //return TypeAdapter<TSource, TDestination>.Map(source);
+           return TypeAdapter<TSource, TDestination>.Map(source);
         }
 
         /// <summary>
@@ -73,9 +67,10 @@ namespace Mapster
         /// <param name="source">Source object to adapt.</param>
         /// <param name="config">Configuration</param>
         /// <returns>Adapted destination type.</returns>
-        public static TDestination Adapt<TSource, TDestination>(this TSource source, ITypeAdapterConfig config)
+        public static TDestination Adapt<TSource, TDestination>(this TSource source, ITypeAdapterConfigGetSnapshot config)
         {
-            var fn = config.GetSnapshot.GetMapFunction<TSource, TDestination>();
+            var fn = config != MapsterGlobalConfig.GlobalSettings ? config.GetSnapshot.GetMapFunction<TSource, TDestination>()
+                : MapsterGlobalConfig.GlobalSettings.GetGlobalSnapshot.GetMapFunction<TSource, TDestination>();
             return fn(source);
         }
 
@@ -101,9 +96,10 @@ namespace Mapster
         /// <param name="destination">The destination object to populate.</param>
         /// <param name="config">Configuration</param>
         /// <returns>Adapted destination type.</returns>
-        public static TDestination Adapt<TSource, TDestination>(this TSource source, TDestination destination, ITypeAdapterConfig config)
+        public static TDestination Adapt<TSource, TDestination>(this TSource source, TDestination destination, ITypeAdapterConfigGetSnapshot config)
         {
-            var snapshot = config.GetSnapshot;
+            var snapshot = config != MapsterGlobalConfig.GlobalSettings ? config.GetSnapshot
+                : MapsterGlobalConfig.GlobalSettings.GetGlobalSnapshot;
             return source.Adapt<TSource, TDestination>(destination,snapshot);
         }
                 
@@ -133,9 +129,10 @@ namespace Mapster
         /// <param name="destinationType">The type of the destination object.</param>
         /// <param name="config">Configuration</param>
         /// <returns>Adapted destination type.</returns>
-        public static object? Adapt(this object source, Type sourceType, Type destinationType, ITypeAdapterConfig config)
+        public static object? Adapt(this object source, Type sourceType, Type destinationType, ITypeAdapterConfigGetSnapshot config)
         {
-            var snapshot = config.GetSnapshot;
+            var snapshot = config != MapsterGlobalConfig.GlobalSettings ? config.GetSnapshot 
+                : MapsterGlobalConfig.GlobalSettings.GetGlobalSnapshot;
 
             return source.Adapt(sourceType, destinationType, snapshot);
         }
@@ -162,9 +159,10 @@ namespace Mapster
         /// <param name="destinationType">The type of the destination object.</param>
         /// <param name="config">Configuration</param>
         /// <returns>Adapted destination type.</returns>
-        public static object? Adapt(this object source, object destination, Type sourceType, Type destinationType, ITypeAdapterConfig config)
+        public static object? Adapt(this object source, object destination, Type sourceType, Type destinationType, ITypeAdapterConfigGetSnapshot config)
         {
-            var snapshot = config.GetSnapshot;
+            var snapshot = config != MapsterGlobalConfig.GlobalSettings ? config.GetSnapshot
+                : MapsterGlobalConfig.GlobalSettings.GetGlobalSnapshot;
             
             return source.Adapt(destination, sourceType, destinationType, snapshot);
         }
@@ -200,9 +198,11 @@ namespace Mapster
         /// <param name="source">Source object to adapt.</param>
         /// <param name="config">Configuration</param>
         /// <returns>Adapted destination type.</returns>
-        public static TDestination ValidateAndAdapt<TSource, TDestination>(this TSource source, ITypeAdapterConfig config)
+        public static TDestination ValidateAndAdapt<TSource, TDestination>(this TSource source, ITypeAdapterConfigGetSnapshot config)
         {
-            var snapshot = config.GetSnapshot;
+            var snapshot = config != MapsterGlobalConfig.GlobalSettings ? config.GetSnapshot 
+                : MapsterGlobalConfig.GlobalSettings.GetGlobalSnapshot;
+
             return source.ValidateAndAdapt<TSource, TDestination>(snapshot);
         }
 
@@ -246,6 +246,6 @@ namespace Mapster
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1104:Fields should not have public accessibility", Justification = "<Pending>")]
     public static class TypeAdapter<TSource, TDestination>
     {
-        public static Func<TSource, TDestination> Map = MapsterGlobalConfig.GlobalSettings.GetSnapshot.GetMapFunction<TSource, TDestination>();
+        public static Func<TSource, TDestination> Map = MapsterGlobalConfig.GlobalSettings.GetGlobalSnapshot.GetMapFunction<TSource, TDestination>();
     }
 }

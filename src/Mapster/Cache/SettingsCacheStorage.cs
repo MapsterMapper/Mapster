@@ -1,11 +1,13 @@
 ﻿using Mapster.Adapters;
 using Mapster.Models;
+using Mapster.TypeAdapterConfigs.Builders;
 using Mapster.TypeAdapterSetters;
-using Mapster.Utils;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
+using System.Linq.Expressions;
 
 namespace Mapster.Cache
 {
@@ -15,21 +17,29 @@ namespace Mapster.Cache
         private readonly ITypeAdapterConfig _config;
         private readonly object _lock = new();
         private ulong _Version = 0;
+
+        private Func<LambdaExpression, Delegate> _Compiler;
         private TypeAdapterRule DefaultSettingsRule;
-        private ImmutableArray<TypeAdapterRule> AdapterRules;
+
+        #region Settings 
+        private ImmutableArray<TypeAdapterRule> TemplateRules;
+        private ImmutableArray<TypeAdapterRule> AdapterRules = ImmutableArray<TypeAdapterRule>.Empty;
+        private ImmutableList<TypeAdapterRule> CustomSettingsRules = ImmutableList<TypeAdapterRule>.Empty;
         private ImmutableDictionary<TypeTuple, TypeAdapterRule> RuleMap = ImmutableDictionary<TypeTuple, TypeAdapterRule>.Empty;
         private ImmutableDictionary<string, bool> BoolSettings = ImmutableDictionary<string, bool>.Empty;
-        private readonly Dictionary<CompiledTypesSettings, TypeAdapterRule> CompiledRule = new();
+        #endregion Settings
 
+        #region Cache
         private readonly ConcurrentDictionary<Type, MappingTypeModel> TypeMemberModelsCache = new();
-
+        private TypeAdapterGlobalConfigSnapshot? _cachedGlobalSnapShot;
         private TypeAdapterConfigSnapshot? _cachedSnapShot;
-        
+
         private readonly Dictionary<TypeTuple, Delegate> _mapCache = new();
         private readonly Dictionary<TypeTuple, Delegate> _mapToTargetCache = new();
         private readonly Dictionary<TypeTuple, Delegate> _ProjectionCache = new();
         private readonly Dictionary<TypeTuple, Delegate> _dynamicMapCache = new();
-
+        #endregion Cache
+        
         private ulong UpdateAndGetVersion() { _Version = ++_Version; return _Version; }
         private void UpdateVersion() { _Version = ++_Version; }
 
@@ -99,7 +109,6 @@ namespace Mapster.Cache
 
             return ruleMap.Settings;
         }
-
         private TypeAdapterSettings GetDefaultSetterSettings(TypeTuple types, bool isForceNewConfig = false)
         {
             var clonedConfig = isForceNewConfig ? null :
@@ -133,22 +142,26 @@ namespace Mapster.Cache
         #endregion PrivateMembers
 
 
+        public ulong Version => _Version;
         public IReadOnlyCollection<TypeAdapterRule> Rules => this;
         public SettingsCacheStorage(ImmutableArray<TypeAdapterRule> ruleTemplates, ITypeAdapterConfig config)
         {
-            AdapterRules = ruleTemplates;
+            TemplateRules = ruleTemplates;
             var setting = TypeAdapterSettings.CreateDefault;
             _config = config;
         }
 
-        internal SettingsCacheStorage(TypeAdapterConfigSnapshot configSnapshot, ITypeAdapterConfig config)
+        internal SettingsCacheStorage(ITypeAdapterConfigSnapshot configSnapshot, ITypeAdapterConfig config)
         {
             _Version = configSnapshot.Version;
             DefaultSettingsRule = configSnapshot.DefaultSettingsRule;
-            AdapterRules = configSnapshot.AdapterRules;
-            RuleMap = configSnapshot.RuleMap;
-            BoolSettings = configSnapshot.BoolSettings;
-            CompiledRule = configSnapshot.CompiledRule;
+            TemplateRules = configSnapshot.TemplateRules;
+            AdapterRules = configSnapshot.AdapterRules.ToImmutableArray();
+            CustomSettingsRules = configSnapshot.CustomSettingsRules.ToImmutableList();
+            RuleMap = configSnapshot.RuleMap.ToImmutableDictionary();
+            BoolSettings = configSnapshot.BoolSettings.ToImmutableDictionary();
+            _Compiler = configSnapshot.Compiler;
+            //CompiledRule = configSnapshot.CompiledRule;
             TypeMemberModelsCache = configSnapshot.TypeMemberModelsCache;
             _config = config;
         }
@@ -169,7 +182,17 @@ namespace Mapster.Cache
  
 
         public bool GetBoolSetting(string name) { BoolSettings.TryGetValue(name, out var data); return data; }
-                
+
+        public void SetCompiler(Func<LambdaExpression, Delegate> compiler)
+        {
+            lock (_lock)
+            {
+                _Compiler = compiler;
+            }
+        }
+
+        public Func<LambdaExpression, Delegate> GetCompiler => _Compiler;
+        
         public TypeAdapterSetter<TSource, TDestination> GetNewConfigSetter<TSource, TDestination>(TypeTuple tuple, ITypeAdapterConfig config)
         {
             lock (_lock)
@@ -222,7 +245,7 @@ namespace Mapster.Cache
 
 
 
-        public void AddAdapterRule(BaseAdapter adapter)
+        public void AddAdapter(BaseAdapter adapter)
         {
             lock (_lock)
             {
@@ -231,11 +254,11 @@ namespace Mapster.Cache
             }
         }
 
-        public void AddRule(TypeAdapterRule rule)
+        public void AddCustomRule(TypeAdapterRule rule)
         {
             lock (_lock)
             {
-                AdapterRules = AdapterRules.Add(rule);
+                CustomSettingsRules = CustomSettingsRules.Add(rule);
                 UpdateVersion();
             }
         }
@@ -262,19 +285,7 @@ namespace Mapster.Cache
 
             return ruleMap;
         }
-
-        public void CollectCompileRules(IEnumerable<TypeAdapterRule> rules)
-        {
-            lock (_lock)
-            {
-                foreach (var item in rules)
-                {
-                    if(item.Settings is CompiledTypesSettings settings)
-                        CompiledRule.TryAdd(settings, item);
-                }
-            }
-        }
-
+             
         public void Clear()
         {
             lock (_lock)
@@ -293,30 +304,156 @@ namespace Mapster.Cache
             }
         }
 
-        private TypeAdapterConfigSnapshot GetSnapShot() 
+        private TypeAdapterGlobalConfigSnapshot GetGlobalSnapShot() 
         {
             lock ( _lock)
+            {
+                if (_cachedGlobalSnapShot == null || _cachedGlobalSnapShot?.Version != _Version)
+                    _cachedGlobalSnapShot = new TypeAdapterGlobalConfigSnapshot()
+                    {
+                        Version = this._Version,
+                        BoolSettings = this.BoolSettings,
+
+                        TemplateRules = this.TemplateRules,
+                        AdapterRules = this.AdapterRules,
+                        CustomSettingsRules = this.CustomSettingsRules,
+                        RuleMap = this.RuleMap,
+                        DefaultSettingsRule = this.DefaultSettingsRule,
+
+                        Compiler = _Compiler,
+                        Config = _config,
+                        TypeMemberModelsCache = this.TypeMemberModelsCache,
+
+                        //CacheCompiledTypesSettings = 
+                        //_cachedSnapShot != null 
+                        //    && _cachedSnapShot?.DefaultSettingsRule == DefaultSettingsRule
+                        //    ? new(
+                        //        _cachedSnapShot.CacheCompiledTypesSettings
+                        //        .Where(x => !RuleMap.ContainsKey(x.Key))
+                        //        )
+                        //    : new()
+                    };
+
+                return _cachedGlobalSnapShot;
+            }
+        }
+
+
+        private TypeAdapterConfigSnapshot GetSnapShot()
+        {
+            lock (_lock)
             {
                 if (_cachedSnapShot == null || _cachedSnapShot?.Version != _Version)
                     _cachedSnapShot = new TypeAdapterConfigSnapshot()
                     {
                         Version = this._Version,
                         BoolSettings = this.BoolSettings,
+
+                        TemplateRules = this.TemplateRules,
                         AdapterRules = this.AdapterRules,
-                        DefaultSettingsRule = this.DefaultSettingsRule,
+                        CustomSettingsRules = this.CustomSettingsRules,
                         RuleMap = this.RuleMap,
-                        CompiledRule = this.CompiledRule, // need refactoring
-                        Compiler = _config.Compiler,
+                        DefaultSettingsRule = this.DefaultSettingsRule,
+
+                        Compiler = _Compiler,
                         Config = _config,
                         TypeMemberModelsCache = this.TypeMemberModelsCache,
+
+                        //CacheCompiledTypesSettings = 
+                        //_cachedSnapShot != null 
+                        //    && _cachedSnapShot?.DefaultSettingsRule == DefaultSettingsRule
+                        //    ? new(
+                        //        _cachedSnapShot.CacheCompiledTypesSettings
+                        //        .Where(x => !RuleMap.ContainsKey(x.Key))
+                        //        )
+                        //    : new()
                     };
 
                 return _cachedSnapShot;
             }
         }
 
-         
 
-        public TypeAdapterConfigSnapshot CurrentSnapshot => GetSnapShot();
+
+        internal TypeAdapterConfigSnapshot ApplyPatch(BuilderTypeAdapterConfig patch)
+        {
+            lock (_lock)
+            {
+                var version = UpdateAndGetVersion();
+
+                if(patch.NewRuleMaps.Count != 0 
+                    || patch.UpdateRuleMaps.Count != 0)
+                {
+                    foreach (var item in patch.NewRuleMaps)
+                    {
+                        item.Value.Settings.StorageVersion = version;
+                        item.Value.Settings.IsReadOnly = true;
+                    }
+
+                    foreach (var item in patch.UpdateRuleMaps)
+                    {
+                        if (RuleMap.TryGetValue(item.Key, out var rule))
+                        {
+                            var settingsClone = rule.Settings.Clone();
+                            settingsClone.Apply(item.Value.Settings);
+                            settingsClone.StorageVersion = version;
+                            settingsClone.IsReadOnly = true;
+                            item.Value.Settings = settingsClone;
+                        }
+                        else
+                        {
+                            item.Value.Settings.StorageVersion = version;
+                            item.Value.Settings.IsReadOnly = true;
+                        }
+                    }
+                    RuleMap = RuleMap.SetItems(patch.NewRuleMaps.Concat(patch.UpdateRuleMaps));
+                }
+
+
+                if(patch.DefaultRule != null)
+                {
+                    var cloneSettings = DefaultSettingsRule.Settings.Clone();
+                    cloneSettings.Apply(patch.DefaultRule.Settings);
+                    cloneSettings.StorageVersion = version;
+                    cloneSettings.IsReadOnly = true;
+                    DefaultSettingsRule = CreateRuleHelper.CreateDefaultRule(cloneSettings);
+                }
+
+                if(patch.Compiler != null)
+                    _Compiler = patch.Compiler;
+
+
+                if (patch.InsertAdapterRules.Count != 0)
+                {
+                    foreach (var item in patch.InsertAdapterRules)
+                    {
+                        item.Settings.StorageVersion = version;
+                        item.Settings.IsReadOnly = true;
+                    }
+
+                    AdapterRules = AdapterRules.AddRange(patch.InsertAdapterRules);
+                }
+
+                if (patch.InsertCustomRules.Count != 0)
+                {
+                    foreach (var item in patch.InsertCustomRules)
+                    {
+                        item.Settings.StorageVersion = version;
+                        item.Settings.IsReadOnly = true;
+                    }
+
+                    CustomSettingsRules = CustomSettingsRules.AddRange(patch.InsertCustomRules);
+                }
+
+                if(patch.BoolSettings.Count != 0)
+                    BoolSettings = BoolSettings.SetItems(patch.BoolSettings);
+
+               return GetSnapShot();
+            }
+        }
+
+        public TypeAdapterGlobalConfigSnapshot GetGlobalSnapshot => GetGlobalSnapShot();
+
+        public TypeAdapterConfigSnapshot GetSnapshot => GetSnapShot();
     }
 }

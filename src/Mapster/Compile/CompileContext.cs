@@ -14,8 +14,8 @@ namespace Mapster
     {
         public bool IsExplicitMapping (TypeTuple types) => ConfigSnapshot.RuleMap.ContainsKey(types);
         public HashSet<TypeTuple> Running { get; } = new();
-        public Stack<TypeAdapterConfigSnapshot> Configs { get; } = new();
-        public TypeAdapterConfigSnapshot ConfigSnapshot => Configs.Peek();
+        public Stack<ITypeAdapterConfigSnapshot> Configs { get; } = new();
+        public ITypeAdapterConfigSnapshot ConfigSnapshot => Configs.Peek();
         public int? MaxDepth { get; set; }
         public int Depth { get; set; }
         public HashSet<ParameterExpression> ExtraParameters { get; } = new();
@@ -26,7 +26,7 @@ namespace Mapster
         {
             return MaxDepth.HasValue || ExtraParameters.Count > 0;
         }
-        public CompileContext(TypeAdapterConfigSnapshot snapshot)
+        public CompileContext(ITypeAdapterConfigSnapshot snapshot)
         {
             Configs.Push(snapshot);
         }
@@ -131,9 +131,9 @@ namespace Mapster
             UpdateCachedSettings(tuple, IsHasAttributeRule, cacheItem, result, arg);
 
             //Defining the parameters of the mapping function
-            result.Source = Expression.Parameter(tuple.Source, "p1");
-            result.Destination = Expression.Parameter(tuple.Destination, "p2");
-            result.Result = Expression.Parameter(tuple.Destination, "result");
+            result.Source = MapsterGlobalConfig.GetParamForType(tuple.Source).Source;  //Expression.Parameter(tuple.Source, "p1");
+            result.Destination = MapsterGlobalConfig.GetParamForType(tuple.Destination).Destination; //Expression.Parameter(tuple.Destination, "p2");
+            result.Result = MapsterGlobalConfig.GetParamForType(tuple.Destination).Result; //Expression.Parameter(tuple.Destination, "result");
 
             return result;
         }

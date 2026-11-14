@@ -8,10 +8,17 @@ namespace Mapster
 {
     public static class Extensions
     {
-        public static IQueryable<TDestination> ProjectToType<TDestination>(this IQueryable source, ITypeAdapterConfig? config = null)
+        public static IQueryable<TDestination> ProjectToType<TDestination>(this IQueryable source, ITypeAdapterConfigGetSnapshot? config = null)
         {
             config ??= MapsterGlobalConfig.GlobalSettings;
             var mockCall = config.GetSnapshot.GetProjectionCallExpression(source.ElementType, typeof(TDestination));
+            var sourceCall = Expression.Call(mockCall.Method, source.Expression, mockCall.Arguments[1]);
+            return source.Provider.CreateQuery<TDestination>(sourceCall);
+        }
+
+        public static IQueryable<TDestination> ProjectToType<TDestination>(this IQueryable source, ITypeAdapterMappingFuncProducer snapshot)
+        {
+            var mockCall = snapshot.GetProjectionCallExpression(source.ElementType, typeof(TDestination));
             var sourceCall = Expression.Call(mockCall.Method, source.Expression, mockCall.Arguments[1]);
             return source.Provider.CreateQuery<TDestination>(sourceCall);
         }
