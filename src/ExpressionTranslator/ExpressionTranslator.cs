@@ -182,7 +182,7 @@ namespace ExpressionDebugger
             if (node == null)
                 return false;
 
-            var nodePrecedence = GetPrecedence(node.NodeType);
+            var nodePrecedence = IsWrittenAsUnary(node) ? GetPrecedence(ExpressionType.Negate) : GetPrecedence(node.NodeType);
             var parentPrecedence = GetPrecedence(parentNodeType);
 
             if (nodePrecedence != parentPrecedence)
@@ -190,6 +190,11 @@ namespace ExpressionDebugger
 
             switch (parentNodeType)
             {
+                //(T)-x is read as T minus x when T is not a keyword type
+                case ExpressionType.Convert:
+                case ExpressionType.ConvertChecked:
+                    return StartsWithSign(node);
+
                 //wrap to prevent confusion
                 case ExpressionType.Conditional:
                 case ExpressionType.Equal:
@@ -212,6 +217,55 @@ namespace ExpressionDebugger
                 default:
                     return false;
             }
+        }
+
+        //a negative number is written with a leading minus and an unnamed enum value as a cast
+        private static bool IsWrittenAsUnary(Expression node)
+        {
+            return node is ConstantExpression constant && constant.Value != null &&
+                   (IsNegativeLiteral(constant.Value) || IsUnnamedEnum(constant.Value));
+        }
+
+        private static bool StartsWithSign(Expression node)
+        {
+            switch (node.NodeType)
+            {
+                case ExpressionType.Negate:
+                case ExpressionType.NegateChecked:
+                case ExpressionType.UnaryPlus:
+                case ExpressionType.PreDecrementAssign:
+                case ExpressionType.PreIncrementAssign:
+                    return true;
+                case ExpressionType.Constant:
+                    var value = ((ConstantExpression)node).Value;
+                    return value != null && IsNegativeLiteral(value);
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsNegativeLiteral(object value)
+        {
+            switch (value)
+            {
+                case double d when double.IsNaN(d) || double.IsInfinity(d):
+                case float f when float.IsNaN(f) || float.IsInfinity(f):
+                    return false;
+                case int _:
+                case long _:
+                case decimal _:
+                case double _:
+                case float _:
+                    return Convert.ToString(value, CultureInfo.InvariantCulture)!.StartsWith("-", StringComparison.Ordinal);
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsUnnamedEnum(object value)
+        {
+            var type = value.GetType();
+            return type.GetTypeInfo().IsEnum && Enum.GetName(type, value) == null;
         }
 
         private Expression Visit(string open, Expression node, params string[] end)
@@ -837,7 +891,12 @@ namespace ExpressionDebugger
                         if (name != null)
                             Write(Translate(value.GetType()), ".", name);
                         else
-                            Write("(", Translate(value.GetType()), ")", Convert.ToString(Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), CultureInfo.InvariantCulture), CultureInfo.InvariantCulture));
+                        {
+                            var number = Convert.ToString(Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)!;
+                            if (number.StartsWith("-", StringComparison.Ordinal))
+                                number = "(" + number + ")";
+                            Write("(", Translate(value.GetType()), ")", number);
+                        }
                     }
                     else
                     {

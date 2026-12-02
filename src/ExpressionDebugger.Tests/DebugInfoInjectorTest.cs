@@ -837,7 +837,7 @@ namespace ExpressionDebugger.Tests
                 Assert.IsTrue(shortStr.Contains("((short)-3)"), shortStr.Replace("{", "{{").Replace("}", "}}"));
 
                 var enumStr = Expression.Constant((DayOfWeek)(-2)).ToScript();
-                Assert.IsTrue(enumStr.Contains(")-2"), enumStr.Replace("{", "{{").Replace("}", "}}"));
+                Assert.IsTrue(enumStr.Contains(")(-2)"), enumStr.Replace("{", "{{").Replace("}", "}}"));
 
                 Assert.IsFalse((intStr + shortStr + enumStr).Contains("−"));
             }
@@ -845,6 +845,29 @@ namespace ExpressionDebugger.Tests
             {
                 System.Globalization.CultureInfo.CurrentCulture = previousCulture;
             }
+        }
+
+        [TestMethod]
+        public void TestNegativeConstantsStayOneOperand()
+        {
+            var x = Expression.Parameter(typeof(int), "x");
+
+            // --5 is a decrement, -5.ToString() negates the string, (DayOfWeek)-2 is DayOfWeek minus 2
+            Assert.AreEqual("-(-5)", Expression.Negate(Expression.Constant(-5)).ToScript());
+            Assert.AreEqual("-(-1.5d)", Expression.Negate(Expression.Constant(-1.5d)).ToScript());
+            Assert.AreEqual("-(-1.5m)", Expression.Negate(Expression.Constant(-1.5m)).ToScript());
+            Assert.AreEqual("(-5).ToString()", Expression.Call(Expression.Constant(-5), "ToString", null).ToScript());
+            Assert.AreEqual("(-5l).CompareTo(1l)", Expression.Call(Expression.Constant(-5L), "CompareTo", null, Expression.Constant(1L)).ToScript());
+            Assert.AreEqual("(DayOfWeek)(-2)", Expression.Constant((DayOfWeek)(-2)).ToScript());
+            Assert.AreEqual("((DayOfWeek)9).ToString()", Expression.Call(Expression.Constant((DayOfWeek)9), "ToString", null).ToScript());
+            Assert.AreEqual("(DayOfWeek)(-5)", Expression.Convert(Expression.Constant(-5), typeof(DayOfWeek)).ToScript());
+            Assert.AreEqual("(DayOfWeek)(-x)", Expression.Convert(Expression.Negate(x), typeof(DayOfWeek)).ToScript());
+
+            Assert.AreEqual("x - -5", Expression.Subtract(x, Expression.Constant(-5)).ToScript());
+            Assert.AreEqual("-x", Expression.Negate(x).ToScript());
+            Assert.AreEqual("(DayOfWeek)x", Expression.Convert(x, typeof(DayOfWeek)).ToScript());
+            Assert.AreEqual("DayOfWeek.Monday.ToString()", Expression.Call(Expression.Constant(DayOfWeek.Monday), "ToString", null).ToScript());
+            Assert.AreEqual("double.NegativeInfinity.ToString()", Expression.Call(Expression.Constant(double.NegativeInfinity), "ToString", null).ToScript());
         }
 
         [TestMethod]
