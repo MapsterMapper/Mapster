@@ -237,7 +237,7 @@ namespace Mapster.Tests
             //    WhenAddTypeConverterModel.RecordWithCustomInit result = WhenAddTypeConverterModel.RecordWithCustomInit.Init();
             //    result.Value = p1.Value;
             //    result.Name = p1.Name;
-            //    typeof(WhenAddTypeConverterModel.RecordWithCustomInit).GetField("<OtherData>k__BackingField", (BindingFlags)Instance, NonPublic).SetValue(result, p1.OtherData);
+            //    typeof(WhenAddTypeConverterModel.RecordWithCustomInit).GetField("<OtherData>k__BackingField", (BindingFlags)36).SetValue(result, p1.OtherData);
             //    result.Data = p1.Data;
             //    result.DataReMap = p1.DataReMap;
             //}
@@ -247,7 +247,7 @@ namespace Mapster.Tests
                 strMap.ShouldContain("WhenAddTypeConverterModel.RecordWithCustomInit result = WhenAddTypeConverterModel.RecordWithCustomInit.Init()");
                 strMap.ShouldContain("result.Value = p1.Value");
                 strMap.ShouldContain("result.Name = p1.Name");
-                strMap.ShouldContain("typeof(WhenAddTypeConverterModel.RecordWithCustomInit).GetField(\"<OtherData>k__BackingField\", (BindingFlags)Instance, NonPublic).SetValue(result, p1.OtherData)");
+                strMap.ShouldContain("typeof(WhenAddTypeConverterModel.RecordWithCustomInit).GetField(\"<OtherData>k__BackingField\", (BindingFlags)36).SetValue(result, p1.OtherData)");
                 strMap.ShouldContain("result.Data = p1.Data");
                 strMap.ShouldContain("result.DataReMap = p1.DataReMap");
             });
@@ -259,7 +259,7 @@ namespace Mapster.Tests
             //    WhenAddTypeConverterModel.RecordWithCustomInit result = WhenAddTypeConverterModel.RecordWithCustomInit.Init();
             //    result.Value = p1.Value;
             //    result.Name = p1.Name;
-            //    typeof(WhenAddTypeConverterModel.RecordWithCustomInit).GetField("<OtherData>k__BackingField", (BindingFlags)Instance, NonPublic).SetValue(result, p1.OtherData);
+            //    typeof(WhenAddTypeConverterModel.RecordWithCustomInit).GetField("<OtherData>k__BackingField", (BindingFlags)36).SetValue(result, p1.OtherData);
             //    result.Data = p1.Data;
             //    result.DataIgnore = p2 == null ? null : p2.DataIgnore;
             //    result.DataReMap = p1.DataReMap;
@@ -271,7 +271,7 @@ namespace Mapster.Tests
                 strMapToTarget.ShouldContain("WhenAddTypeConverterModel.RecordWithCustomInit result = WhenAddTypeConverterModel.RecordWithCustomInit.Init()");
                 strMapToTarget.ShouldContain("result.Value = p1.Value");
                 strMapToTarget.ShouldContain("result.Name = p1.Name");
-                strMapToTarget.ShouldContain("typeof(WhenAddTypeConverterModel.RecordWithCustomInit).GetField(\"<OtherData>k__BackingField\", (BindingFlags)Instance, NonPublic).SetValue(result, p1.OtherData)");
+                strMapToTarget.ShouldContain("typeof(WhenAddTypeConverterModel.RecordWithCustomInit).GetField(\"<OtherData>k__BackingField\", (BindingFlags)36).SetValue(result, p1.OtherData)");
                 strMapToTarget.ShouldContain("result.Data = p1.Data");
                 strMapToTarget.ShouldContain("result.DataIgnore = p2 == null ? null : p2.DataIgnore");
                 strMapToTarget.ShouldContain("result.DataReMap = p1.DataReMap");
