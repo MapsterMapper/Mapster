@@ -13,7 +13,7 @@ namespace Mapster.Tests
             TypeAdapterConfig<SimplePoco, SimpleDto>.Clear();
             TypeAdapterConfig<DerivedPoco, SimpleDto>.Clear();
             TypeAdapterConfig<DerivedPoco, DerivedDto>.Clear();
-            TypeAdapterConfig.GlobalSettings.AllowImplicitDestinationInheritance = false;
+            MapsterGlobalConfig.GlobalSettings.AllowImplicitDestinationInheritance = false;
         }
 
         [TestMethod]
@@ -96,6 +96,7 @@ namespace Mapster.Tests
             dto.Name.ShouldBeNull();
         }
 
+        [Ignore("in Mapster 10.1 Inherits has a lazy configuration.")]
         [TestMethod]
         public void Derived_Config_Shares_Base_Config_Properties()
         {

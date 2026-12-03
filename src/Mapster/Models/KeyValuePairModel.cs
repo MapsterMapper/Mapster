@@ -30,6 +30,10 @@ namespace Mapster.Models
 
         public AccessModifier AccessModifier => AccessModifier.Public;
 
+        public bool IsBackField => false;
+        public bool IsRequired => false;
+        public bool IsParameter => false;
+
         public IEnumerable<object> GetCustomAttributes(bool inherit) => Enumerable.Empty<object>();
 
         public IEnumerable<CustomAttributeData> GetCustomAttributesData() =>
