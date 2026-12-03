@@ -1,10 +1,11 @@
-﻿using System;
+﻿using Mapster.MappingModels;
+using Mapster.Models;
+using Mapster.Utils;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
-using Mapster.Models;
-using Mapster.Utils;
 
 namespace Mapster.Adapters
 {
@@ -30,16 +31,21 @@ namespace Mapster.Adapters
                 || arg.Settings.IgnoreNonMapped == true;
         }
 
-        protected override Expression CreateInstantiationExpression(Expression source, Expression? destination, CompileArgument arg)
+        protected override ConstructorConveterModel? DestiantionConstructorSelector(Expression source, CompileArgument arg, out Expression? defaultExpression) 
         {
+            defaultExpression = null;
+
             if (arg.DestinationType.GetTypeInfo().IsInterface)
             {
                 var dict = arg.DestinationType.GetDictionaryType()!;
                 var dictArgs = dict.GetGenericArguments();
-                var dictType = typeof(Dictionary<,>).MakeGenericType(dictArgs);
-                return Expression.New(dictType);
+                var constructor = typeof(Dictionary<,>).MakeGenericType(dictArgs).GetConstructor(Array.Empty<Type>());
+                
+                if (constructor != null)
+                    return CreateSourceToDestinationConstructorConveter(source, constructor, arg);
             }
-            return base.CreateInstantiationExpression(source, destination, arg);
+
+            return CreateSourceToDestinationConstructorConveter(source, arg.DestinationType.GetConstructor(Array.Empty<Type>())!, arg);
         }
 
         protected override Expression CreateBlockExpression(Expression source, Expression destination, CompileArgument arg)
@@ -181,7 +187,7 @@ namespace Mapster.Adapters
             return destSetFn(destination, key, value);
         }
 
-        protected override Expression CreateInlineExpression(Expression source, CompileArgument arg, bool IsRequiredOnly = false)
+        protected override Expression CreateInlineExpression(Expression source, CompileArgument arg)
         {
             //new TDestination {
             //  { "Prop1", convert(src.Prop1) },
@@ -192,8 +198,8 @@ namespace Mapster.Adapters
             var listInit = exp as ListInitExpression;
             var newInstance = listInit?.NewExpression ?? (NewExpression)exp;
 
-            var classModel = GetSetterModel(arg);
-            var classConverter = CreateClassConverter(source, classModel, arg);
+            //var classModel = GetSetterModel(arg);
+            var classConverter = CreateSourceToDestinationPropertOrFieldConverter(source, arg);
             var members = classConverter.Members;
 
             var dictType = exp.Type.GetDictionaryType()!;
@@ -217,7 +223,7 @@ namespace Mapster.Adapters
             return Expression.ListInit(newInstance, lines);
         }
 
-        protected override ClassModel GetSetterModel(CompileArgument arg)
+        protected override MembersModel GetSetterModel(CompileArgument arg)
         {
             //get member name from map
             var destNames = arg.GetDestinationNames(false).AsEnumerable();
@@ -245,7 +251,7 @@ namespace Mapster.Adapters
                 .Select(name => new KeyValuePairModel(name, dictArgs[1], getFn, setFn))
                 .ToList();
 
-            return new ClassModel
+            return new MembersModel
             {
                 Members = sourceModels
             };

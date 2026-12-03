@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
+using Mapster.MappingModels;
 using Mapster.Models;
 using Mapster.Utils;
 
@@ -54,32 +55,13 @@ namespace Mapster.Adapters
         {
             //new TDestination(src.Prop1, src.Prop2)
 
-            if (arg.DestinationType.isDefaultCtor() || arg.GetConstructUsing() != null)
-                if (arg.Settings.MapToConstructor == null)
-                    return base.CreateInstantiationExpression(source, destination, arg);
+            //if(arg.GetConstructUsing() != null)
+            //    return base.CreateInstantiationExpression(source, destination, arg);
 
-            ClassMapping? classConverter;
-            var ctor = arg.Settings.MapToConstructor as ConstructorInfo;
-            if (ctor == null)
-            {
-                var destType = arg.DestinationType.GetTypeInfo().IsInterface
-                    ? DynamicTypeGenerator.GetTypeForInterface(arg.DestinationType, arg.Settings.Includes.Count > 0)
-                    : arg.DestinationType;
-                if (destType == null)
-                    return base.CreateInstantiationExpression(source, destination, arg);
+            //if (arg.DestinationType.HasDefaultConstructor() && arg.Settings.MapToConstructor == null)
+            //    return base.CreateInstantiationExpression(source, destination, arg);
 
-                classConverter = OptimalConstuctorSelector(source, arg);
-            }
-            else
-            {
-                var model = GetConstructorModel(ctor, false);
-                classConverter = CreateClassConverter(source, model, arg, ctorMapping:true);
-            }
-
-            if (classConverter == null)
-                return base.CreateInstantiationExpression(source, destination, arg);
-
-            return CreateInstantiationExpression(source, classConverter, arg, destination);
+            return arg.TypeConverter.CustomInitExpression ?? CreateInstantiationExpression(source, arg.TypeConverter.ConstructorMapping, arg);
         }
 
         protected override Expression CreateBlockExpression(Expression source, Expression destination, CompileArgument arg)
@@ -94,8 +76,8 @@ namespace Mapster.Adapters
             //if (src.Prop2 != null)
             //  dest.Prop2 = convert(src.Prop2);
 
-            var classModel = GetSetterModel(arg);
-            var classConverter = CreateClassConverter(source, classModel, arg, destination);
+            //var classModel = GetSetterModel(arg);
+            var classConverter = CreateSourceToDestinationPropertOrFieldConverter(source, arg);
             var members = classConverter.Members;
 
             var lines = new List<Expression>();
@@ -106,7 +88,7 @@ namespace Mapster.Adapters
                     continue;
 
                 lines.AddRange(
-                    GetMemberMapToTargetAdapter(member, destination, destination, arg));
+                    GetMemberBlockAdapter(member, destination, destination, arg));
             }
 
             return lines.Count > 0 ? (Expression)Expression.Block(lines) : Expression.Empty();
@@ -125,7 +107,7 @@ namespace Mapster.Adapters
                 new[] { member.Destination, memberAsObject });
         }
 
-        protected override Expression? CreateInlineExpression(Expression source, CompileArgument arg, bool IsRequiredOnly = false)
+        protected override Expression? CreateInlineExpression(Expression source, CompileArgument arg)
         {
             //new TDestination {
             //  Prop1 = convert(src.Prop1),
@@ -135,43 +117,57 @@ namespace Mapster.Adapters
             if (arg.MapType == MapType.Projection && arg.DestinationType.IsAbstract && arg.Settings.Includes.Count > 0)
                 return CreateIncludeProjectionExpression(source, arg);
 
-            var exp = CreateInstantiationExpression(source, arg);
-            if (exp.NodeType == ExpressionType.Throw)
+            if (arg.TypeConverter.IsNewOrMemberInit == false)
                 return null;
 
-            var memberInit = exp as MemberInitExpression;
-            var newInstance = memberInit?.NewExpression ?? exp as NewExpression;
-            if (newInstance == null)
-                return null;
-            var contructorMembers = newInstance.GetAllMemberExpressionsMemberInfo().ToArray();
-            ClassModel? classModel;
-            ClassMapping? classConverter;
-            if (IsRequiredOnly)
-            {
-                classModel = GetOnlyRequiredPropertySetterModel(arg);
-                classConverter = CreateClassConverter(source, classModel, arg, ctorMapping: true);
-            }
-            else
-            {
-                classModel = GetSetterModel(arg);
-                classConverter = CreateClassConverter(source, classModel, arg);
-            }
-            var members = classConverter.Members;
+            //var exp = CreateInstantiationExpression(source, arg);
+            //if (exp.NodeType == ExpressionType.Throw)
+             //   return null;
+            var newInstance = arg.TypeConverter.GetCustomNewExp ?? CreateInstantiationExpression(source, arg) as NewExpression;
 
-            var lines = new List<MemberBinding>();
-            if (memberInit != null)
-                lines.AddRange(memberInit.Bindings);
+
+            //var memberInit = exp as MemberInitExpression;
+            //var newInstance = memberInit?.NewExpression ?? exp as NewExpression;
+            //if (newInstance == null)
+            //    return null;
+            //var contructorMembers = newInstance.GetAllMemberExpressionsMemberInfo().ToArray();
+            //MembersModel? classModel;
+            //ClassMapping? classConverter;
+            //if (IsRequiredOnly)
+            //{
+            //    classModel = GetOnlyRequiredPropertySetterModel(arg);
+            //    classConverter = CreateSourceToDestinationConveter(source, classModel, arg, ctorMapping: true);
+            //}
+            //else
+            //{
+            //    classModel = GetSetterModel(arg);
+            //    classConverter = CreateSourceToDestinationConveter(source, classModel, arg);
+            //}
+            var members = arg.TypeConverter.PropertyOrFieldMapping.Members;
+
+            var lines = new List<MemberBinding>(arg.TypeConverter.GetInitExpMemberBindings);
+            
+            //if (memberInit != null)
+            //lines.AddRange(memberInit.Bindings);
+
             foreach (var member in members)
             {
+                if (member.IsNotFoundGetter)
+                    continue;
+
                 if (member.Ignore.WithOutCondition && !member.IsMaybeReMapping)
                     continue;
 
                 if (member.UseDestinationValue)
                     return null;
 
-                if (!arg.Settings.Resolvers.Any(r => r.DestinationMemberName == member.DestinationMember.Name)
-                    && contructorMembers.Select(x => x.Name).Contains(member.DestinationMember.Name, new MapsterStringComparer()))
+                // By default If Member using in Init expression it is not automation dublicate mapping in iniline MemberInit exp
+                // if need to re-map it Member, you need to create it custom mapping using .Map() or ReMap()
+                if (arg.TypeConverter.IsUsingInInit(member.DestinationMember.Name) && !member.IsMaybeReMapping)
                     continue;
+                //if (!arg.Settings.Resolvers.Any(r => r.DestinationMemberName == member.DestinationMember.Name)
+                //    && contructorMembers.Select(x => x.Name).Contains(member.DestinationMember.Name, new MapsterStringComparer()))
+                //    continue;
 
                 if (member.DestinationMember.SetterModifier == AccessModifier.None)
                     continue;
@@ -189,36 +185,36 @@ namespace Mapster.Adapters
         {
             var transformArg = arg.MapType == MapType.MapToTarget ? arg.CloneWith(MapType.Map) : arg;
 
-            var exp = CreateInstantiationExpression(source, transformArg);
-            if (exp.NodeType == ExpressionType.Throw)
-                return exp;
+            if (arg.TypeConverter.IsNewOrMemberInit == false)
+                return arg.TypeConverter.CustomInitExpression!;
 
-            var memberInit = exp as MemberInitExpression;
-            var newInstance = memberInit?.NewExpression ?? exp as NewExpression;
-            if (newInstance == null)
-                return exp;
+            var newInstance = arg.TypeConverter.GetCustomNewExp ?? CreateInstantiationExpression(source, arg) as NewExpression;
 
-           var classModel = GetSetterModel(transformArg);
-           var classConverter = CreateClassConverter(source, classModel, transformArg);
-
-            var members = classConverter.Members;
-
-            var lines = new List<MemberBinding>();
-            if (memberInit != null)
-                lines.AddRange(memberInit.Bindings);
+            var members = arg.TypeConverter.PropertyOrFieldMapping.Members;
+            var lines = new List<MemberBinding>(arg.TypeConverter.GetInitExpMemberBindings);
 
             foreach (var member in members)
             {
                 if (!member.DestinationMember.IsRequired)
                     continue;
 
-                var value = GetMemberInlineAdapter(member, transformArg);
+                if (arg.TypeConverter.IsUsingInInit(member.DestinationMember.Name) && !member.IsMaybeReMapping)
+                    continue;
+
+                Expression value;
+
+                if (member.IsNotFoundGetter)
+                    value = arg.MapType == MapType.MapToTarget
+                        ? TryRestoreRecordMember(member, arg) ?? member.DestinationMember.Type.CreateDefault()
+                        : member.DestinationMember.Type.CreateDefault();
+                else
+                    value = GetMemberInlineAdapter(member, transformArg);
 
                 var bind = Expression.Bind((MemberInfo)member.DestinationMember.Info!, value);
                 lines.Add(bind);
             }
 
-            return Expression.MemberInit(newInstance, lines);
+            return Expression.MemberInit(newInstance!, lines);
         }
 
         static Expression CreateIncludeProjectionExpression(Expression source, CompileArgument arg)
@@ -255,28 +251,13 @@ namespace Mapster.Adapters
         {
             TypeAdapterRule? rule;
             var tuple = new TypeTuple(source.Type, arg.DestinationType);
-            arg.Context.Config.RuleMap.TryGetValue(tuple, out rule);
+            arg.Context.ConfigSnapshot.RuleMap.TryGetValue(tuple, out rule);
 
             if (source.Type == arg.DestinationType && !arg.UseDestinationValue
                 && arg.Settings.DirectAssignmentForSameType.GetValueOrDefault() && arg.IsNotCustomConverterFactory(rule))
                 return source;
 
             return base.CreateExpressionBody(source, destination, arg);
-        }
-
-        protected ClassMapping? OptimalConstuctorSelector(Expression source, CompileArgument arg)
-        {
-            var MappingScoreGroups = arg.DestinationType.GetConstructors()
-                .Select(it => GetConstructorModel(it, false))
-                .Select(it => CreateClassConverter(source, it, arg, ctorMapping: true))
-                // if param of ctor is optional it case equal find getter state
-                .GroupBy(x => x.Members.Where(y => !y.IsNotFoundGetter || !y.DestinationMember.IsRequired).Count() - (x.ConstructorInfo?.GetParameters().Count()).GetValueOrDefault())
-                .OrderByDescending(x => x.Key)
-                .Take(2);
-
-            return MappingScoreGroups.FirstOrDefault()
-                ?.OrderByDescending(x => x.ConstructorInfo?.GetParameters().Count())
-                .FirstOrDefault();
         }
     }
 }

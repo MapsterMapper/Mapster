@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
+using Mapster.MappingModels;
 using Mapster.Utils;
 
 namespace Mapster
@@ -10,16 +11,16 @@ namespace Mapster
     {
         public Type SourceType { get; set; }
         public Type DestinationType { get; set; }
+        internal TypeConverterModel TypeConverter => Settings.TypeConverter;
         public MapType MapType { get; set; }
         public bool ExplicitMapping { get; set; }
-        public TypeAdapterSettings Settings { get; set; }
+        public ISourceToDestinationTypeAdapterSettings Settings { get; set; }
         public CompileContext Context { get; set; }
         public bool UseDestinationValue { get; set; }
-        public bool? ConstructorMapping { get; set; }
 
-        public ParameterExpression Source { get; init; }
-        public ParameterExpression Destination { get; init; }
-        public ParameterExpression Result { get; init; }
+        public ParameterExpression Source => Settings.Source;
+        public ParameterExpression Destination => Settings.Destination;
+        public ParameterExpression Result => Settings.Result;
 
         private HashSet<string>? _srcNames;
         internal HashSet<string> GetSourceNames()
@@ -64,15 +65,11 @@ namespace Mapster
                 Settings = this.Settings,
                 Context = this.Context,
                 UseDestinationValue = this.UseDestinationValue,
-                ConstructorMapping = this.ConstructorMapping,
                 _srcNames = this._srcNames,
                 _destNames = this._destNames,
                 _fetchConstructUsing = this._fetchConstructUsing,
                 _constructUsing = this._constructUsing,
 
-                Source = this.Source,
-                Destination = this.Destination,
-                Result = this.Result
             };
 
             if (mapType != null)

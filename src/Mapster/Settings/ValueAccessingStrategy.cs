@@ -24,14 +24,21 @@ namespace Mapster
             CustomResolverForDictionary,
         };
 
+        public static readonly HashSet<ValueAccess> RemapMaybeResolvers = new HashSet<ValueAccess>
+        {
+            CustomResolver,
+            FlattenMemberFn,
+            CustomResolverForDictionary
+        };
+
         private static bool CustomResolverFn(ResolverSourceInput srcInput, IMemberModel destinationMember, MemberMapping memberMapping, CompileArgument arg)
         {
             var source = srcInput.Src;
-            var config = source.Type == arg.SourceType ? arg.Settings : arg.Context.Config.GetMergedSettings(new TypeTuple(source.Type, arg.DestinationType),arg.MapType);
+            var config = source.Type == arg.SourceType ? arg.Settings : arg.Context.GetMergedSettings(new TypeTuple(source.Type, arg.DestinationType),arg.MapType);
             var resolvers = srcInput.Settings != null ? srcInput.Settings.ApplyResolversOnly(config) : config.Resolvers;
             if (resolvers.Count == 0)
                 return false;
-            TypeAdapterSettings? customSettings = null;
+            ISourceToDestinationTypeAdapterSettings? customSettings = null;
             var MatchingGetter = 0;
 
             foreach (var resolver in resolvers)
@@ -62,12 +69,17 @@ namespace Mapster
         private static bool PropertyOrFieldFn(ResolverSourceInput srcInput, IMemberModel destinationMember, MemberMapping memberMapping, CompileArgument arg)
         {
             var source = srcInput.Src;
-            var members = source.Type.GetFieldsAndProperties(arg, true, arg.Context.AttributeMetadata);
+            var members = source.Type.GetFieldsAndProperties(arg, true);
             var strategy = arg.Settings.NameMatchingStrategy;
-            var destinationMemberName = destinationMember.GetMemberName(MemberSide.Destination, arg.Settings.GetMemberNames, strategy.DestinationMemberNameConverter, arg);
+            var destinationMemberName = destinationMember
+                .GetMemberName(MemberSide.Destination, arg.Settings.GetMemberNames,
+                destinationMember.IsParameter ? strategy.ParameterNameConverter : strategy.SourceMemberNameConverter,
+                arg);
             var resolver = members
                 .Where(member => member.ShouldMapMember(arg, MemberSide.Source))
-                .Where(member => member.GetMemberName(MemberSide.Source, arg.Settings.GetMemberNames, strategy.SourceMemberNameConverter, arg) == destinationMemberName)
+                .Where(member => member.GetMemberName(MemberSide.Source, arg.Settings.GetMemberNames, 
+                destinationMember.IsParameter ? strategy.SourceMemberToParameterNameConverter : strategy.SourceMemberNameConverter, 
+                    arg) == destinationMemberName)
                 .Select(member => member.GetExpression(source))
                 .FirstOrDefault();
 

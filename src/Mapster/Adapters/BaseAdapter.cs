@@ -28,7 +28,7 @@ namespace Mapster.Adapters
             //var p = Expression.Parameter(arg.SourceType);
             var body = CreateExpressionBody(arg.Source, null, arg);
             return Expression.Lambda(body,
-                    new[] {arg.Source}.Concat(arg.Context.ExtraParameters))
+                    new[] {arg.Source}.Union(arg.Context.ExtraParameters))
                 .TrimParameters(1);
         }
 
@@ -38,21 +38,20 @@ namespace Mapster.Adapters
            // var p2 = Expression.Parameter(arg.DestinationType);
             var body = CreateExpressionBody(arg.Source, arg.Destination, arg);
             return Expression.Lambda(body,
-                    new[] {arg.Source, arg.Destination}.Concat(arg.Context.ExtraParameters))
+                    new[] {arg.Source, arg.Destination}.Union(arg.Context.ExtraParameters))
                 .TrimParameters(2);
         }
 
         public TypeAdapterRule CreateRule()
         {
-            var rule = new TypeAdapterRule
-            {
-                Priority = Priority,
-                Settings = new TypeAdapterSettings
-                {
-                    ConverterFactory = CreateAdaptFunc,
-                    ConverterToTargetFactory = CreateAdaptToTargetFunc,
-                }
-            };
+            var Settings = TypeAdapterSettingsFactory.GetSettings;
+            Settings.SourceType = this.GetType();
+            Settings.DestinationType = this.GetType();
+            Settings.ConverterFactory = CreateAdaptFunc;
+            Settings.ConverterToTargetFactory = CreateAdaptToTargetFunc;
+
+            var rule = new ReadOnlyTypeAdapterRule(Priority, Settings);
+
             DecorateRule(rule);
             return rule;
         }
@@ -83,8 +82,10 @@ namespace Mapster.Adapters
 
         protected virtual Expression CreateExpressionBody(Expression source, Expression? destination, CompileArgument arg)
         {
-            if (CheckExplicitMapping && arg.Context.Config.RequireExplicitMapping && !arg.ExplicitMapping)
+            if (CheckExplicitMapping && arg.Context.ConfigSnapshot.GetBoolSetting(nameof(TypeAdapterConfig.RequireExplicitMapping))  && !arg.ExplicitMapping)
                 throw new InvalidOperationException("Implicit mapping is not allowed (check GlobalSettings.RequireExplicitMapping) and no configuration exists");
+
+            PreparatoryMappingStep(source, destination, arg);
 
             var oldMaxDepth = arg.Context.MaxDepth;
             var oldDepth = arg.Context.Depth;
@@ -118,14 +119,14 @@ namespace Mapster.Adapters
                 }
 
                 if (arg.Context.Running.Count > 1 && 
-                    !arg.Context.Config.SelfContainedCodeGeneration &&
+                    !arg.Context.ConfigSnapshot.GetBoolSetting(nameof(TypeAdapterConfig.SelfContainedCodeGeneration)) &&
                     !arg.UseDestinationValue &&
                     !arg.Context.IsSubFunction())
                 {
                     if (destination == null)
-                        return arg.Context.Config.CreateMapInvokeExpressionBody(source.Type, arg.DestinationType, source);
+                        return arg.Context.ConfigSnapshot.CreateMapInvokeExpressionBody(source.Type, arg.DestinationType, source);
                     else 
-                        return arg.Context.Config.CreateMapToTargetInvokeExpressionBody(source.Type, arg.DestinationType, source, destination);
+                        return arg.Context.ConfigSnapshot.CreateMapToTargetInvokeExpressionBody(source.Type, arg.DestinationType, source, destination);
                 }
                 else
                     return CreateBlockExpressionBody(source, destination, arg);
@@ -167,7 +168,7 @@ namespace Mapster.Adapters
                     transformedSource = src;
                 }
 
-                var set = CreateInstantiationExpression(transformedSource, destination, arg);
+                var set = CreateBlockInstantiationExpression(transformedSource, destination, arg);
 
                 if (destination != null && (UseTargetValue || arg.UseDestinationValue) && arg.GetConstructUsing()?.Parameters.Count != 2)
                 {
@@ -340,9 +341,6 @@ namespace Mapster.Adapters
             if (exp == null)
                 return null;
 
-            if(arg.MapType == MapType.CtorParam)
-                return exp;
-
             //projection null is handled by EF
             if (arg.MapType != MapType.Projection)
                 exp = source.NotNullReturn(exp,arg);
@@ -363,7 +361,7 @@ namespace Mapster.Adapters
             return CreateBlockExpression(source,result,arg);
         }
         protected abstract Expression CreateBlockExpression(Expression source, Expression destination, CompileArgument arg);
-        protected abstract Expression? CreateInlineExpression(Expression source, CompileArgument arg, bool IsRequiredOnly = false);
+        protected abstract Expression? CreateInlineExpression(Expression source, CompileArgument arg);
 
         protected virtual Expression CreateInlineWithRequiredMemberOnly(Expression source, CompileArgument arg)
         {
@@ -437,7 +435,7 @@ namespace Mapster.Adapters
                     if (mapping.Destination != null && arg.Context.ExtraParameters.Add(mapping.Destination))
                         extraParams.Add(mapping.Destination);
                 }
-                var lambda = arg.Context.Config.CreateInlineMapExpression(source.Type, destinationType, mapType, arg.Context, mapping);
+                var lambda = arg.Context.ConfigSnapshot.CreateInlineMapExpression(source.Type, destinationType, mapType, arg.Context, mapping);
                 var paramList = new List<Expression> {source};
                 if (destination != null)
                     paramList.Add(destination);
@@ -465,7 +463,7 @@ namespace Mapster.Adapters
 
             TypeAdapterRule? rule;
             var tuple = new TypeTuple(_source.Type, destinationType);
-            arg.Context.Config.RuleMap.TryGetValue(tuple, out rule);
+            arg.Context.ConfigSnapshot.RuleMap.TryGetValue(tuple, out rule);
 
             //adapt(_source);
             var notUsingDestinationValue = mapping is not { UseDestinationValue: true };
@@ -581,6 +579,16 @@ namespace Mapster.Adapters
             }
 
             return result; 
+        }
+
+        protected virtual void PreparatoryMappingStep(Expression source, Expression? destination, CompileArgument arg)
+        {
+
+        }
+
+        protected virtual Expression CreateBlockInstantiationExpression(Expression source, Expression? destination, CompileArgument arg)
+        {
+            return CreateInstantiationExpression(source, destination, arg);
         }
     }
 }

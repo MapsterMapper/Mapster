@@ -1,4 +1,5 @@
 ﻿using Mapster.Enums;
+using Mapster.MappingModels;
 using Mapster.Models;
 using System;
 using System.Collections.Generic;
@@ -8,9 +9,56 @@ using System.Linq.Expressions;
 namespace Mapster
 {
     [AdaptWith(AdaptDirectives.DestinationAsRecord)]
-    public class TypeAdapterSettings : SettingStore
+    public class TypeAdapterSettings : SettingStore, ISourceToDestinationTypeAdapterSettings
     {
-        public Type? SourceType 
+        public ulong StorageVersion { get; set; } = 1;
+        public ulong QuickHash { get; set; }
+
+
+        internal TypeConverterModel TypeConverter { get; set; }
+        public ParameterExpression Source { get; set; }
+        public ParameterExpression Destination { get; set; }
+        public ParameterExpression Result { get; set; }
+
+        TypeConverterModel ISourceToDestinationTypeAdapterSettings.TypeConverter
+        {
+            get => TypeConverter; set => TypeConverter = value;
+        }
+
+        /// <summary>
+        /// Creates a clone of the current instance 
+        /// <see cref="TypeAdapterSettings"/>
+        /// in ReadOnly state.<br/>
+        /// Use this if you need to preserve the current instance.
+        /// </summary>
+        /// <returns>Return new instanse <see cref="TypeAdapterSettings"/> in ReadOnly state.</returns>
+        public TypeAdapterSettings ToReadOnly()
+        {
+            var clone = this.Clone();
+            clone.IsReadOnly = true;
+
+            return clone;
+        }
+
+        /// <summary>
+        /// Creates a new instance <see cref="TypeAdapterSettings"/> in ReadOnly state.
+        /// Using the internal state of the current instance.<br/>
+        /// Use this if there is no need to preserve the current instance.
+        /// </summary>
+        /// <returns>Return new instanse <see cref="TypeAdapterSettings"/> and Dispose internal state of current instanse!</returns>
+        public TypeAdapterSettings ToReadOnlyAndDisposeThis()
+        {
+            var result = new TypeAdapterSettings();
+            
+            this.MoveState(result);
+            this.DropState();
+
+            result.IsReadOnly = true;
+
+            return result;
+        }
+
+        public Type? SourceType
         {
             get => Get<Type>(nameof(SourceType));
             set => Set(nameof(SourceType), value);
@@ -71,14 +119,14 @@ namespace Mapster
             get => Get(nameof(AvoidInlineMapping));
             set => Set(nameof(AvoidInlineMapping), value);
         }
-        public bool? RequireDestinationMemberSource
+        public DestinationMemebers RequireDestinationMemberSource
         {
-            get => Get(nameof(RequireDestinationMemberSource));
-            set => Set(nameof(RequireDestinationMemberSource), value);
+            get => GetEnum(nameof(DestinationMemebers), () => default(DestinationMemebers));
+            set => Set(nameof(DestinationMemebers), value);
         }
         public int? MaxDepth
         {
-            get => (int?) Get<object>(nameof(MaxDepth));
+            get => (int?)Get<object>(nameof(MaxDepth));
             set => Set(nameof(MaxDepth), value);
         }
         public bool? Unflattening
@@ -95,6 +143,12 @@ namespace Mapster
         {
             get => Get(nameof(EnableNonPublicMembers));
             set => Set(nameof(EnableNonPublicMembers), value);
+        }
+
+        public bool? EnableNonPublicConstructors
+        {
+            get => Get(nameof(EnableNonPublicConstructors));
+            set => Set(nameof(EnableNonPublicConstructors), value);
         }
         public object? GenerateMapper
         {
@@ -119,11 +173,11 @@ namespace Mapster
 
         public ProjectToTypeAutoMapping ProjectToTypeMapConfig
         {
-            get => GetEnum(nameof(ProjectToTypeMapConfig), ()=> default(ProjectToTypeAutoMapping));
+            get => GetEnum(nameof(ProjectToTypeMapConfig), () => default(ProjectToTypeAutoMapping));
             set => Set(nameof(ProjectToTypeMapConfig), value);
         }
 
-        public  Dictionary<string,UnaryExpression> ProjectToTypeResolvers
+        public Dictionary<string, UnaryExpression> ProjectToTypeResolvers
         {
             get => Get(nameof(ProjectToTypeResolvers), () => new Dictionary<string, UnaryExpression>());
             set => Set(nameof(ProjectToTypeResolvers), value);
@@ -158,6 +212,11 @@ namespace Mapster
         {
             get => Get(nameof(Includes), () => new List<TypeTuple>());
         }
+
+        public List<TypeTuple> Inherits
+        {
+            get => Get(nameof(Inherits), () => new List<TypeTuple>());
+        }
         public List<Func<IMemberModel, MemberSide, string?>> GetMemberNames
         {
             get => Get(nameof(GetMemberNames), () => new List<Func<IMemberModel, MemberSide, string?>>());
@@ -191,9 +250,9 @@ namespace Mapster
             get => Get<object>(nameof(MapToConstructor));
             set => Set(nameof(MapToConstructor), value);
         }
-        public Action<TypeAdapterConfig>? Fork
+        public Action<ITypeAdapterConfig>? Fork
         {
-            get => Get<Action<TypeAdapterConfig>>(nameof(Fork));
+            get => Get<Action<ITypeAdapterConfig>>(nameof(Fork));
             set => Set(nameof(Fork), value);
         }
 
@@ -202,7 +261,7 @@ namespace Mapster
             get => Get(nameof(UseDestinationMembers), () => new List<string>());
         }
 
-        public Expression? CustomDefaultValue 
+        public Expression? CustomDefaultValue
         {
             get => Get<Expression>(nameof(CustomDefaultValue));
             set => Set(nameof(CustomDefaultValue), value);
@@ -213,7 +272,14 @@ namespace Mapster
             get => Get(nameof(ReMapDestinationMembers), () => new List<string>());
         }
 
+        public bool? IsLegasyIgnoreParameterNameMatching
+        {
+            get => Get(nameof(IsLegasyIgnoreParameterNameMatching));
+            set => Set(nameof(IsLegasyIgnoreParameterNameMatching), value);
+        }
+
         internal bool Compiled { get; set; }
+        bool ITypeAdapterSettingsIdentity.Compiled { get => Compiled; set => Compiled = value; }
 
         public TypeAdapterSettings Clone()
         {
@@ -221,5 +287,8 @@ namespace Mapster
             settings.Apply(this);
             return settings;
         }
+
+        public static TypeAdapterSettings CreateDefault => new TypeAdapterSettings() { SourceType = typeof(void), DestinationType = typeof(void) };
+
     }
 }

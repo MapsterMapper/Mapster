@@ -9,17 +9,17 @@ namespace Mapster
     {
         internal protected OverrideTypesSettings _Settings { get => (OverrideTypesSettings)Settings; }
 
-        public OverrideTypesSetter(TypeAdapterConfig config) : this (new OverrideTypesSettings (), config) { }
-        public OverrideTypesSetter(TypeAdapterSettings settings, TypeAdapterConfig config) : base(settings, config) { }
+        public OverrideTypesSetter(ITypeAdapterConfigRuleProducer config) : this (new OverrideTypesSettings (), config) { }
+        public OverrideTypesSetter(TypeAdapterSettings settings, ITypeAdapterConfigRuleProducer config) : base(settings, config) { }
     }
 
     public class OverrideTypesSetter<TSource, TDestination> : OverrideTypesSetter
     {
-        public OverrideTypesSetter(TypeAdapterConfig config) : base(config)
+        public OverrideTypesSetter(ITypeAdapterConfigRuleProducer config) : base(config)
         {
         }
 
-        public OverrideTypesSetter(TypeAdapterSettings settings, TypeAdapterConfig config) : base(settings, config)
+        public OverrideTypesSetter(TypeAdapterSettings settings, ITypeAdapterConfig config) : base(settings, config)
         {
         }
 
@@ -43,7 +43,7 @@ namespace Mapster
 
         public TypeAdapterSetter<TSource, TDestination> ReConfigurate()
         {
-            return new TypeAdapterSetter<TSource, TDestination>(this.Settings,this.Config);
+            return new TypeAdapterSetter<TSource, TDestination>((TypeAdapterSettings)this.Settings,this.Config);
         }
 
         public OverrideTypesSetter<TSource, TDestination> SkipDestinationTransforms()

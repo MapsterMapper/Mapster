@@ -5,13 +5,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
-using static Mapster.IgnoreDictionary;
 
 namespace Mapster.Adapters
 {
     internal class RecordTypeAdapter2 : ClassAdapter
     {
-        private ClassMapping? ClassConverterContext;
         protected override int Score => -149;
         protected override bool UseTargetValue => false;
         protected override bool CanMap(PreCompileArgument arg)
@@ -21,79 +19,46 @@ namespace Mapster.Adapters
 
         protected override bool CanInline(Expression source, Expression? destination, CompileArgument arg)
         {
+            if(arg.MapType == MapType.Projection && arg.TypeConverter.IsNewOrMemberInit == false)
+                throw new InvalidOperationException("ConstructUsing for projection is support only New and MemberInit expression.");
+
             if (arg.MapType == MapType.Projection)
                 return true;
-            return false;
+            if (arg.MapType == MapType.MapToTarget)
+                return false;
+            if (arg.TypeConverter.IsNewOrMemberInit == false)
+                return false;
+            if(arg.TypeConverter.PropertyOrFieldMapping.Members.Any(x=> x.UseDestinationValue))
+                return false;
+
+            return true;
         }
 
-        protected override Expression CreateInlineExpression(Expression source, CompileArgument arg, bool IsRequiredOnly = false)
-        {
-            return CreateInstantiationExpression(source, arg);
-        }
-        protected override Expression CreateInstantiationExpression(Expression source, Expression? destination, CompileArgument arg)
-        {
-            //new TDestination(src.Prop1, src.Prop2)
-            Expression installExpr;
-
-            if (arg.GetConstructUsing() != null || arg.Settings.MapToConstructor != null || arg.DestinationType == null)
-                installExpr = base.CreateInstantiationExpression(source, destination, arg);
-            else
-            {
-                var restorParamModel = GetSetterModel(arg);
-                var classConverter = OptimalConstuctorSelector(source, arg);
-
-                if (classConverter == null)
-                    return base.CreateInstantiationExpression(source, destination, arg);
-
-                installExpr = CreateInstantiationExpression(source, classConverter, arg, destination, restorParamModel);
-            }
-
-
-            return RecordInlineExpression(source, destination, arg, installExpr); // Activator field when not include in public ctor
-        }
-
-        private Expression? RecordInlineExpression(Expression source, Expression? destination, CompileArgument arg, Expression installExpr)
+        protected override Expression CreateInlineExpression(Expression source, CompileArgument arg)
         {
             //new TDestination {
             //  Prop1 = convert(src.Prop1),
             //  Prop2 = convert(src.Prop2),
             //}
 
-            var exp = installExpr;
-            var memberInit = exp as MemberInitExpression;
-            var newInstance = memberInit?.NewExpression ?? (NewExpression)exp;
-            var contructorMembers = newInstance.Constructor?.GetParameters().ToList() ?? new();
-            var classModel = GetSetterModel(arg);
-            var classConverter = CreateClassConverter(source, classModel, arg, destination: destination, recordRestorMemberModel: classModel);
-            var members = classConverter.Members;
+            if (arg.TypeConverter.IsNewOrMemberInit == false)
+                return null;
+                        
+            var newInstance = arg.TypeConverter.GetCustomNewExp ?? CreateInstantiationExpression(source, arg) as NewExpression;
+            var members = arg.TypeConverter.PropertyOrFieldMapping.Members;
 
-            ClassConverterContext = classConverter;
+            var lines = new List<MemberBinding>(arg.TypeConverter.GetInitExpMemberBindings);
 
-            var lines = new List<MemberBinding>();
-            if (memberInit != null)
-                lines.AddRange(memberInit.Bindings);
             foreach (var member in members)
             {
-                if (!arg.Settings.Resolvers.Any(r => r.DestinationMemberName == member.DestinationMember.Name)
-                    && contructorMembers.Any(x => string.Equals(x.Name, member.DestinationMember.Name, StringComparison.InvariantCultureIgnoreCase)))
+                if (arg.TypeConverter.IsUsingInInit(member.DestinationMember.Name) && !member.IsMaybeReMapping)
                     continue;
 
                 if (member.DestinationMember.SetterModifier == AccessModifier.None)
                     continue;
-                               
-                if (member.Ignore.WithOutCondition && !member.IsMaybeReMapping)
-                {
-                    if (member.DestinationMember.IsBackField) // not restore Backfields
-                        continue;
 
-                    if (arg.MapType == MapType.MapToTarget)
-                        lines.Add(
-                            Expression.Bind((MemberInfo)member.DestinationMember.Info!, member.DestinationMember.GetExpression(destination)));
-                    //else
-                    //    lines.Add(
-                    //        Expression.Bind((MemberInfo)member.DestinationMember.Info!, member.DestinationMember.Type.CreateDefault()));
+                if (member.Ignore.WithOutCondition || member.IsNotFoundGetter)
                     continue;
-                }
 
                 var adapt = GetMemberInlineAdapter(member, arg);
 
@@ -101,14 +66,67 @@ namespace Mapster.Adapters
                 lines.Add(bind);
             }
 
-            return Expression.MemberInit(newInstance, lines);
+            return Expression.MemberInit(newInstance!, lines);
         }
+
+        protected override Expression CreateBlockInstantiationExpression(Expression source, Expression? destination, CompileArgument arg)
+        {
+            if (arg.TypeConverter.IsNewOrMemberInit == false)
+                return arg.TypeConverter.CustomInitExpression!;
+
+
+            if (arg.MapType == MapType.MapToTarget)
+                return RecordInlineMapToTargetExpression(source, arg);
+            else
+                return CreateInlineExpression(source, arg);
+        }
+
+        private Expression RecordInlineMapToTargetExpression(Expression source, CompileArgument arg)
+        {
+           
+            var newInstance = arg.TypeConverter.GetCustomNewExp ?? CreateInstantiationExpression(source, arg) as NewExpression;
+            var members = arg.TypeConverter.PropertyOrFieldMapping.Members;
+
+            var lines = new List<MemberBinding>(arg.TypeConverter.GetInitExpMemberBindings);
+
+            foreach (var member in members)
+            {
+                if (arg.TypeConverter.IsUsingInInit(member.DestinationMember.Name))
+                {
+                    var removeMember = lines.FirstOrDefault(x => x.Member.Name == member.DestinationMember.Name);
+                    if(removeMember != null)
+                        lines.Remove(removeMember);
+                }
+
+                if (member.DestinationMember.SetterModifier == AccessModifier.None)
+                    continue;
+
+                Expression? adapt = null;
+
+                if(member.Ignore.WithOutCondition || member.IsNotFoundGetter)
+                {
+                    if(member.RestoreDestinationMemberExp != null)
+                        adapt = member.RestoreDestinationMemberExp;
+                }
+                else
+                    adapt = GetMemberInlineAdapter(member, arg);
+
+                if (adapt is null)
+                    continue;
+
+                var bind = Expression.Bind((MemberInfo)member.DestinationMember.Info!, adapt);
+                lines.Add(bind);
+            }
+
+            return Expression.MemberInit(newInstance!, lines);
+        }
+
 
         protected override Expression CreateBlockExpression(Expression source, Expression result, Expression? destination, CompileArgument arg)
         {
-            var classModel = GetSetterModel(arg);
-            var classConverter = CreateClassConverter(source, classModel, arg, destination ?? result, result:result, recordRestorMemberModel:classModel);
-            var members = classConverter.Members;
+            //var classModel = GetSetterModel(arg);
+            //var classConverter = CreateSourceToDestinationConveter(source, classModel, arg);
+            var members = arg.TypeConverter.PropertyOrFieldMapping.Members;
 
             var lines = new List<Expression>();
 
@@ -132,11 +150,40 @@ namespace Mapster.Adapters
                     if (member.Ignore.WithOutCondition && !member.IsMaybeReMapping)
                         continue;
                         
-                    lines.AddRange(GetMemberMapToTargetAdapter(member, destination, result, arg));
+                    lines.AddRange(GetMemberBlockAdapter(member, destination, result, arg));
+                }
+                else if(arg.TypeConverter.IsNewOrMemberInit == false 
+                    && member.DestinationMember.SetterModifier != AccessModifier.None)
+                {
+                    if(arg.MapType == MapType.MapToTarget)
+                    {
+                        if (member.Ignore.WithOutCondition && !member.IsMaybeReMapping)
+                        {
+                            if (member.RestoreDestinationMemberExp != null)
+                                lines.Add(
+                                    member.DestinationMember.SetExpression(arg.Result, member.RestoreDestinationMemberExp));
+                        }
+                        else
+                            lines.AddRange(GetMemberBlockAdapter(member, destination, result, arg));
+                    }
+                    else
+                    {
+                        if (member.Ignore.WithOutCondition && !member.IsMaybeReMapping)
+                            continue;
+                        lines.AddRange(GetMemberBlockAdapter(member, destination, result, arg));
+                    }
                 }
             }
 
             return lines.Count > 0 ? (Expression)Expression.Block(lines) : Expression.Empty();
+        }
+
+        protected override Expression GetMemberInlineAdapter(MemberMapping member, CompileArgument arg, Expression? defaultValue = null)
+        {
+            if(arg.MapType == MapType.MapToTarget)
+                return base.GetMemberInlineAdapter(member, arg, TryRestoreRecordMember(member, arg));
+            else
+                return base.GetMemberInlineAdapter(member, arg);
         }
     }
 }

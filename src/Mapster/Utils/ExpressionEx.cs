@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -823,5 +824,34 @@ namespace Mapster.Utils
             return adapt;
         }
 
+        public static IEnumerable<string> GetNewExpressionParamsName (this NewExpression newExpression)
+        {
+           return newExpression.Constructor != null ?
+                newExpression.Constructor.GetParameters().Where(x=> x.Name != null).Select(x => x.Name!)
+                : Enumerable.Empty<string>();
+        }
+
+        public static string[] GetMemberBindingsName(this IEnumerable<MemberBinding> bindings)
+        {
+           return bindings.Select(x => x.Member.Name).ToArray();
+        }
+
+        public static bool IsNewOrMemberMemberInitExpression(this Expression expression, out (NewExpression NewExp, MemberBinding[] memberBindings)? members)
+        {
+            if (expression is MemberInitExpression memberInit)
+            {
+                members = (memberInit.NewExpression, memberInit.Bindings.ToArray());
+                return true;
+            }
+
+            if (expression is NewExpression newExp)
+            {
+                members = (newExp, Array.Empty<MemberBinding>());
+                return true;
+            }
+
+            members = null;
+            return false;
+        }
     }
 }

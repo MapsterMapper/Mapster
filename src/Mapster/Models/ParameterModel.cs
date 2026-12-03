@@ -10,20 +10,22 @@ namespace Mapster.Models
     public class ParameterModel : IMemberModelEx
     {
         private readonly ParameterInfo _parameterInfo;
-        private readonly CustomAttributeData[] _customAttributeData;
+        private readonly IReadOnlyList<CustomAttributeData> _customAttributeData;
 
         public ParameterModel(ParameterInfo parameterInfo)
         {
             _parameterInfo = parameterInfo;
             IsRequired = !parameterInfo.IsOptional;
+
             _customAttributeData = _parameterInfo.GetCustomAttributesData().ToArray();
         }
 
         public Type Type => _parameterInfo.ParameterType;
-        public string Name => _parameterInfo.Name.ToPascalCase();
+        public string Name => _parameterInfo.Name;
         public object Info => _parameterInfo;
         public bool IsBackField => false;
         public bool IsRequired { get; private set; }
+        public bool IsParameter => true;
 
         public AccessModifier SetterModifier => AccessModifier.Public;
         public AccessModifier AccessModifier => AccessModifier.Public;
