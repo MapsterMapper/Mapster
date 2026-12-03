@@ -772,7 +772,136 @@ namespace ExpressionDebugger.Tests
 }".Trim(), str);
         }
 
-        
+        [TestMethod]
+        public void TestConstructorParameterNamesDoNotDependOnCurrentCulture()
+        {
+            // In the Turkish culture char.ToLower('I') is 'ı' (dotless i).
+            var previousCulture = System.Globalization.CultureInfo.CurrentCulture;
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("tr-TR");
+            try
+            {
+                var translator = new ExpressionTranslator(new TypeDefinitions
+                {
+                    IsStatic = false,
+                    Namespace = "ExpressionDebugger.Tests",
+                    TypeName = "MockClass",
+                });
+                translator.Properties.Add(new PropertyDefinitions
+                {
+                    Name = "Id",
+                    Type = typeof(int),
+                    IsReadOnly = true,
+                });
+                var str = translator.ToString();
+
+                Assert.IsTrue(str.Contains("public MockClass(int id)"), "Generated constructor: " + str.Replace("{", "{{").Replace("}", "}}"));
+                Assert.IsTrue(str.Contains("this.Id = id;"), "Generated assignment: " + str.Replace("{", "{{").Replace("}", "}}"));
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = previousCulture;
+            }
+        }
+
+
+        [TestMethod]
+        public void TestDecimalConstantDoesNotDependOnCurrentCulture()
+        {
+            // In the Turkish culture the decimal separator is a comma.
+            var previousCulture = System.Globalization.CultureInfo.CurrentCulture;
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("tr-TR");
+            try
+            {
+                var str = Expression.Constant(1.5m).ToScript();
+
+                Assert.IsTrue(str.Contains("1.5m"), str.Replace("{", "{{").Replace("}", "}}"));
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = previousCulture;
+            }
+        }
+
+        [TestMethod]
+        public void TestNegativeIntegerConstantsDoNotDependOnCurrentCulture()
+        {
+            // fi-FI writes negative numbers with U+2212 MINUS SIGN, which is not valid in C#.
+            var previousCulture = System.Globalization.CultureInfo.CurrentCulture;
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("fi-FI");
+            try
+            {
+                var intStr = Expression.Constant(-5).ToScript();
+                Assert.IsTrue(intStr.Contains("-5"), intStr.Replace("{", "{{").Replace("}", "}}"));
+
+                var shortStr = Expression.Constant((short)-3).ToScript();
+                Assert.IsTrue(shortStr.Contains("((short)-3)"), shortStr.Replace("{", "{{").Replace("}", "}}"));
+
+                var enumStr = Expression.Constant((DayOfWeek)(-2)).ToScript();
+                Assert.IsTrue(enumStr.Contains(")(-2)"), enumStr.Replace("{", "{{").Replace("}", "}}"));
+
+                Assert.IsFalse((intStr + shortStr + enumStr).Contains("−"));
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = previousCulture;
+            }
+        }
+
+        [TestMethod]
+        public void TestNegativeConstantsStayOneOperand()
+        {
+            var x = Expression.Parameter(typeof(int), "x");
+
+            // --5 is a decrement, -5.ToString() negates the string, (DayOfWeek)-2 is DayOfWeek minus 2
+            Assert.AreEqual("-(-5)", Expression.Negate(Expression.Constant(-5)).ToScript());
+            Assert.AreEqual("-(-1.5d)", Expression.Negate(Expression.Constant(-1.5d)).ToScript());
+            Assert.AreEqual("-(-1.5m)", Expression.Negate(Expression.Constant(-1.5m)).ToScript());
+            Assert.AreEqual("(-5).ToString()", Expression.Call(Expression.Constant(-5), "ToString", null).ToScript());
+            Assert.AreEqual("(-5l).CompareTo(1l)", Expression.Call(Expression.Constant(-5L), "CompareTo", null, Expression.Constant(1L)).ToScript());
+            Assert.AreEqual("(DayOfWeek)(-2)", Expression.Constant((DayOfWeek)(-2)).ToScript());
+            Assert.AreEqual("((DayOfWeek)9).ToString()", Expression.Call(Expression.Constant((DayOfWeek)9), "ToString", null).ToScript());
+            Assert.AreEqual("(DayOfWeek)(-5)", Expression.Convert(Expression.Constant(-5), typeof(DayOfWeek)).ToScript());
+            Assert.AreEqual("(DayOfWeek)(-x)", Expression.Convert(Expression.Negate(x), typeof(DayOfWeek)).ToScript());
+
+            Assert.AreEqual("x - -5", Expression.Subtract(x, Expression.Constant(-5)).ToScript());
+            Assert.AreEqual("-x", Expression.Negate(x).ToScript());
+            Assert.AreEqual("(DayOfWeek)x", Expression.Convert(x, typeof(DayOfWeek)).ToScript());
+            Assert.AreEqual("DayOfWeek.Monday.ToString()", Expression.Call(Expression.Constant(DayOfWeek.Monday), "ToString", null).ToScript());
+            Assert.AreEqual("double.NegativeInfinity.ToString()", Expression.Call(Expression.Constant(double.NegativeInfinity), "ToString", null).ToScript());
+        }
+
+        [TestMethod]
+        public void TestCharConstantEscapes()
+        {
+            Assert.AreEqual(@"'\n'", Expression.Constant('\n').ToScript());
+            Assert.AreEqual(@"'\r'", Expression.Constant('\r').ToScript());
+            Assert.AreEqual(@"'\t'", Expression.Constant('\t').ToScript());
+            Assert.AreEqual(@"'\0'", Expression.Constant('\0').ToScript());
+            Assert.AreEqual(@"'\u2028'", Expression.Constant('\u2028').ToScript());
+            Assert.AreEqual(@"'\ud83d'", Expression.Constant('\ud83d').ToScript());
+            Assert.AreEqual(@"'\\'", Expression.Constant('\\').ToScript());
+            Assert.AreEqual(@"'\''", Expression.Constant('\'').ToScript());
+            Assert.AreEqual(@"'""'", Expression.Constant('"').ToScript());
+            Assert.AreEqual("'a'", Expression.Constant('a').ToScript());
+        }
+
+        [TestMethod]
+        public void TestStringConstantEscapesControlCharacters()
+        {
+            Assert.AreEqual(@"""a\rb\0c\td""", Expression.Constant("a\rb\0c\td").ToScript());
+            Assert.AreEqual(@"""a\u2028b""", Expression.Constant("a\u2028b").ToScript());
+            Assert.AreEqual(@"""it's""", Expression.Constant("it's").ToScript());
+        }
+
+        [TestMethod]
+        public void TestCompileWithDebugInfoCharNewLine()
+        {
+            Expression<Func<string, int>> fn = s => s.IndexOf('\n');
+            var compiled = fn.CompileWithDebugInfo(new ExpressionCompilationOptions { ThrowOnFailedCompilation = true });
+
+            Assert.AreEqual(1, compiled("a\nb"));
+        }
+
         [TestMethod]
         public void TestRecordType()
         {

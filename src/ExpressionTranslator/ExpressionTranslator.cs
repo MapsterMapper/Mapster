@@ -182,7 +182,7 @@ namespace ExpressionDebugger
             if (node == null)
                 return false;
 
-            var nodePrecedence = GetPrecedence(node.NodeType);
+            var nodePrecedence = IsWrittenAsUnary(node) ? GetPrecedence(ExpressionType.Negate) : GetPrecedence(node.NodeType);
             var parentPrecedence = GetPrecedence(parentNodeType);
 
             if (nodePrecedence != parentPrecedence)
@@ -190,6 +190,11 @@ namespace ExpressionDebugger
 
             switch (parentNodeType)
             {
+                //(T)-x is read as T minus x when T is not a keyword type
+                case ExpressionType.Convert:
+                case ExpressionType.ConvertChecked:
+                    return StartsWithSign(node);
+
                 //wrap to prevent confusion
                 case ExpressionType.Conditional:
                 case ExpressionType.Equal:
@@ -212,6 +217,55 @@ namespace ExpressionDebugger
                 default:
                     return false;
             }
+        }
+
+        //a negative number is written with a leading minus and an unnamed enum value as a cast
+        private static bool IsWrittenAsUnary(Expression node)
+        {
+            return node is ConstantExpression constant && constant.Value != null &&
+                   (IsNegativeLiteral(constant.Value) || IsUnnamedEnum(constant.Value));
+        }
+
+        private static bool StartsWithSign(Expression node)
+        {
+            switch (node.NodeType)
+            {
+                case ExpressionType.Negate:
+                case ExpressionType.NegateChecked:
+                case ExpressionType.UnaryPlus:
+                case ExpressionType.PreDecrementAssign:
+                case ExpressionType.PreIncrementAssign:
+                    return true;
+                case ExpressionType.Constant:
+                    var value = ((ConstantExpression)node).Value;
+                    return value != null && IsNegativeLiteral(value);
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsNegativeLiteral(object value)
+        {
+            switch (value)
+            {
+                case double d when double.IsNaN(d) || double.IsInfinity(d):
+                case float f when float.IsNaN(f) || float.IsInfinity(f):
+                    return false;
+                case int _:
+                case long _:
+                case decimal _:
+                case double _:
+                case float _:
+                    return Convert.ToString(value, CultureInfo.InvariantCulture)!.StartsWith("-", StringComparison.Ordinal);
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsUnnamedEnum(object value)
+        {
+            var type = value.GetType();
+            return type.GetTypeInfo().IsEnum && Enum.GetName(type, value) == null;
         }
 
         private Expression Visit(string open, Expression node, params string[] end)
@@ -537,7 +591,7 @@ namespace ExpressionDebugger
         private string GetSingleTypeName(Type type)
         {
             var name = type.DeclaringType == null && Definitions?.PrintFullTypeName == true
-                ? type.FullName!
+                ? $"global::{type.FullName!}"
                 : type.Name;
             if (!type.GetTypeInfo().IsGenericType)
             {
@@ -779,16 +833,10 @@ namespace ExpressionDebugger
                     Write($"@\"{str}\"");
                     break;
                 case string str:
-                    Write($"\"{str}\"");
-                    break;
-                case char c when c == '\\':
-                    Write(@"'\\'");
-                    break;
-                case char c when c == '\'':
-                    Write(@"'\''");
+                    Write("\"", EscapeString(str), "\"");
                     break;
                 case char c:
-                    Write($"'{c}'");
+                    Write("'", char.IsSurrogate(c) ? ToUnicodeEscape(c) : EscapeChar(c, '\''), "'");
                     break;
                 case bool _:
                     Write(value.ToString().ToLower());
@@ -797,7 +845,7 @@ namespace ExpressionDebugger
                     Write($"typeof({Translate(t)})");
                     break;
                 case int _:
-                    Write(value.ToString());
+                    Write(Convert.ToString(value, CultureInfo.InvariantCulture));
                     break;
                 case double d when double.IsNaN(d):
                     Write("double.NaN");
@@ -827,13 +875,13 @@ namespace ExpressionDebugger
                 case long _:
                 case uint _:
                 case ulong _:
-                    Write(value.ToString(), GetLiteral(value.GetType()));
+                    Write(Convert.ToString(value, CultureInfo.InvariantCulture), GetLiteral(value.GetType()));
                     break;
                 case byte _:
                 case sbyte _:
                 case short _:
                 case ushort _:
-                    Write("((", Translate(value.GetType()), ")", value.ToString(), ")");
+                    Write("((", Translate(value.GetType()), ")", Convert.ToString(value, CultureInfo.InvariantCulture), ")");
                     break;
                 default:
                 {
@@ -843,7 +891,12 @@ namespace ExpressionDebugger
                         if (name != null)
                             Write(Translate(value.GetType()), ".", name);
                         else
-                            Write("(", Translate(value.GetType()), ")", value.ToString());
+                        {
+                            var number = Convert.ToString(Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)!;
+                            if (number.StartsWith("-", StringComparison.Ordinal))
+                                number = "(" + number + ")";
+                            Write("(", Translate(value.GetType()), ")", number);
+                        }
                     }
                     else
                     {
@@ -876,6 +929,46 @@ namespace ExpressionDebugger
         {
             WriteValue(node.Value);
             return node;
+        }
+
+        private static string EscapeString(string str)
+        {
+            var sb = new System.Text.StringBuilder(str.Length);
+            foreach (var c in str)
+            {
+                sb.Append(EscapeChar(c, '"'));
+            }
+            return sb.ToString();
+        }
+
+        private static string EscapeChar(char c, char quote)
+        {
+            switch (c)
+            {
+                case '\\': return @"\\";
+                case '\0': return @"\0";
+                case '\a': return @"\a";
+                case '\b': return @"\b";
+                case '\f': return @"\f";
+                case '\n': return @"\n";
+                case '\r': return @"\r";
+                case '\t': return @"\t";
+                case '\v': return @"\v";
+            }
+
+            if (c == quote)
+                return "\\" + c;
+
+            // Control characters and the Unicode line/paragraph separators would break the literal.
+            if (char.IsControl(c) || c == '\u2028' || c == '\u2029')
+                return ToUnicodeEscape(c);
+
+            return c.ToString();
+        }
+
+        private static string ToUnicodeEscape(char c)
+        {
+            return @"\u" + ((int)c).ToString("x4", CultureInfo.InvariantCulture);
         }
 
         private static string GetLiteral(Type type)
@@ -1192,6 +1285,16 @@ namespace ExpressionDebugger
         }
 
         private int _inlineCount;
+        private bool _writeInheritDoc;
+
+        private void WriteInheritDoc()
+        {
+            if (!_writeInheritDoc)
+                return;
+            _writeInheritDoc = false;
+            WriteLine();
+            Write("/// <inheritdoc />");
+        }
 
         public Expression VisitLambda(LambdaExpression node, LambdaType type, string? methodName = null,
             bool isInternal = false)
@@ -1205,6 +1308,7 @@ namespace ExpressionDebugger
                     if (!isInternal)
                         isInternal = node.ReturnType.GetTypeInfo().IsNotPublic ||
                                      node.Parameters.Any(it => it.Type.GetTypeInfo().IsNotPublic);
+                    WriteInheritDoc();
                     WriteModifierNextLine(isInternal ? "internal" : "public");
                     var funcType = MakeDelegateType(node.ReturnType, node.Parameters.Select(it => it.Type).ToArray());
                     var exprType = typeof(Expression<>).MakeGenericType(funcType);
@@ -1239,6 +1343,7 @@ namespace ExpressionDebugger
                     if (!isInternal)
                         isInternal = node.ReturnType.GetTypeInfo().IsNotPublic ||
                                      node.Parameters.Any(it => it.Type.GetTypeInfo().IsNotPublic);
+                    WriteInheritDoc();
                     WriteModifierNextLine(isInternal ? "internal" : "public");
                     Methods[name] = node.Type;
                 }
@@ -1272,7 +1377,11 @@ namespace ExpressionDebugger
         public Expression VisitLambdaForGenerateMappers(LambdaExpression node, LambdaType type, Type InterfaceType, string? methodName = null,
            bool isInternal = false)
         {
+            _writeInheritDoc = !isInternal &&
+                               !node.ReturnType.GetTypeInfo().IsNotPublic &&
+                               !node.Parameters.Any(it => it.Type.GetTypeInfo().IsNotPublic);
             VisitLambda(node, type, methodName, isInternal);
+            _writeInheritDoc = false;
 
             if (!isInternal)
                 isInternal = node.ReturnType.GetTypeInfo().IsNotPublic ||
@@ -1287,6 +1396,8 @@ namespace ExpressionDebugger
                 if (type == LambdaType.PublicLambda)
                 {
                     var name = methodName != null ? $"{InterfaceType.FullName}.{methodName}" : "Main";
+                    WriteLine();
+                    Write("/// <inheritdoc />");
                     WriteLine();
                     var funcType = MakeDelegateType(node.ReturnType, node.Parameters.Select(it => it.Type).ToArray());
                     var exprType = typeof(Expression<>).MakeGenericType(funcType);
@@ -1321,6 +1432,8 @@ namespace ExpressionDebugger
                     if (!isInternal)
                         isInternal = node.ReturnType.GetTypeInfo().IsNotPublic ||
                                      node.Parameters.Any(it => it.Type.GetTypeInfo().IsNotPublic);
+                    WriteLine();
+                    Write("/// <inheritdoc />");
                     WriteLine();
                     Methods[name] = node.Type;
                 }
@@ -2038,7 +2151,7 @@ namespace ExpressionDebugger
                         Indent();
                         foreach (var parameter in ctorParams)
                         {
-                            WriteNextLine("this.", parameter.Name, " = ", char.ToLower(parameter.Name[0]).ToString(),
+                            WriteNextLine("this.", parameter.Name, " = ", char.ToLowerInvariant(parameter.Name[0]).ToString(),
                                 parameter.Name.Substring(1), ";");
                         }
 
@@ -2090,7 +2203,7 @@ namespace ExpressionDebugger
                 if (i > 0)
                     Write(", ");
                 Write(
-                    $"{TranslateNullable(parameter.Type, parameter.NullableContext ?? Definitions?.NullableContext, parameter.Nullable)} {char.ToLower(parameter.Name[0]) + parameter.Name.Substring(1)}");
+                    $"{TranslateNullable(parameter.Type, parameter.NullableContext ?? Definitions?.NullableContext, parameter.Nullable)} {char.ToLowerInvariant(parameter.Name[0]) + parameter.Name.Substring(1)}");
             }
 
             Write(")");
