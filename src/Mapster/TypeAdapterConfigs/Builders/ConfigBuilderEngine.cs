@@ -156,6 +156,21 @@ namespace Mapster.TypeAdapterConfigs.Builders
             return (config, history.AsReadOnly());
         }
 
+        public (BuilderTypeAdapterConfig Config, IReadOnlyList<string> Steps) InitBuild()
+        {
+            var config = BuilderTypeAdapterConfig.InitNew();
+            var history = new List<string>();
+
+            foreach (var (name, apply) in _steps)
+            {
+                history.Add(name);
+                apply(config);
+            }
+
+            history.Add("Build completed");
+            return (config, history.AsReadOnly());
+        }
+
         /// <summary>
         /// Builds uniqueness keys for a mapping step.
         /// Directional pair always produces its own key;

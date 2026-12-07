@@ -1,6 +1,7 @@
 ﻿using Mapster.Adapters;
 using Mapster.TypeAdapterSetters;
 using System;
+using System.Collections.Generic;
 using System.Linq.Expressions;
 
 namespace Mapster.TypeAdapterConfigs.Builders
@@ -101,5 +102,6 @@ namespace Mapster.TypeAdapterConfigs.Builders
             Func<LambdaExpression, Delegate> compiler)
             => this.RegisterCompiler(description, compiler);
 
+        public override (BuilderTypeAdapterConfig Config, IReadOnlyList<string> Steps) Build() => base.InitBuild();
     }
 }

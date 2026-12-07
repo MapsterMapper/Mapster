@@ -37,6 +37,8 @@ namespace Mapster.TypeAdapterConfigs.Builders
         {
         }
 
+        public static BuilderTypeAdapterConfig InitNew() => new() { AllowImplicitSourceInheritance = true };
+
         #region SettingsStorage
 
         private DefaultOnlySetter _default;

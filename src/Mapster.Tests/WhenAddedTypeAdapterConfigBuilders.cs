@@ -49,6 +49,8 @@ namespace Mapster.Tests
                 config.Config.InsertAdapterRules.Count.ShouldBe(1);
                 config.Config.InsertCustomRules.Count.ShouldBe(1); 
 
+                config.Config.AllowImplicitSourceInheritance.ShouldBe(true); // Check global default settings value
+
                 //NewConfig check
                 var key = TypeTuple.Create<ForBuilderSrc, ForBuilderDest>();
                 var resolvers = config.Config.NewRuleMaps[key].Settings.Resolvers;

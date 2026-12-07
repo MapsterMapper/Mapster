@@ -31,7 +31,9 @@ namespace Mapster.TypeAdapterConfigs.Builders
 
         public IReadOnlyList<string> GetSteps() => _engine.GetSteps();
 
-        public (BuilderTypeAdapterConfig Config, IReadOnlyList<string> Steps) Build() => _engine.Build();
+        protected (BuilderTypeAdapterConfig Config, IReadOnlyList<string> Steps) InitBuild() => _engine.InitBuild();
+
+        public virtual (BuilderTypeAdapterConfig Config, IReadOnlyList<string> Steps) Build() => _engine.Build();
 
         
     }
