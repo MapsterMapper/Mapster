@@ -1,4 +1,5 @@
 ﻿using Mapster.Adapters;
+using Mapster.Models;
 
 namespace Mapster
 {
@@ -20,6 +21,8 @@ namespace Mapster
         /// <see cref="TypeAdapterSetters.DefaultOnlySetter"/>
         /// .
         /// </summary>
+        internal static TypeAdapterSettings GetRuleMapSettings(TypeTuple tuple) => new TypeAdapterSettings() { IsReadOnly = false, SourceType = tuple.Source, DestinationType = tuple.Destination };
+
         internal static TypeAdapterSettings GetSettings => new TypeAdapterSettings() { IsReadOnly = false };
 
         /// <summary>

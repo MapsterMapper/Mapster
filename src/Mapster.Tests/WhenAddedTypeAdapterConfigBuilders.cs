@@ -26,6 +26,7 @@ namespace Mapster.Tests
                 {
                     s.Map(dest => dest.NameProxy, src => src.Name);
                     s.Map(dest => dest.AddressProxy, src => src.Address);
+                    s.Include<ForBuilderSrcChild,ForBuilderDestChild>();
                 })
                 .AddAdapter<TestAdapter>()
                 .When(
@@ -46,7 +47,7 @@ namespace Mapster.Tests
                 config.Config.NewRuleMaps.Count.ShouldBe(3);
                 config.Config.UpdateRuleMaps.Count.ShouldBe(0);
                 config.Config.InsertAdapterRules.Count.ShouldBe(1);
-                config.Config.InsertCustomRules.Count.ShouldBe(1);
+                config.Config.InsertCustomRules.Count.ShouldBe(1); 
 
                 //NewConfig check
                 var key = TypeTuple.Create<ForBuilderSrc, ForBuilderDest>();
@@ -339,6 +340,10 @@ namespace Mapster.Tests
         }
 
         #region TestClases
+
+       public class ForBuilderDestChild : ForBuilderDest { }
+
+        public class ForBuilderSrcChild : ForBuilderSrc { }
 
         public class ForBuilderSrc
         {

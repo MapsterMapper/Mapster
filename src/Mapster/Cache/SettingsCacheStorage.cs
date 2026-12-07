@@ -45,39 +45,48 @@ namespace Mapster.Cache
 
         private static TypeAdapterRule CreateDefaultRule(TypeAdapterSettings? settings = null)
         {
-            Func<PreCompileArgument, int?> priority = arg => -100;
+            //Func<PreCompileArgument, int?> priority = arg => -100;
 
-            return settings == null
-                ? new TypeAdapterRule(priority)
-                : new TypeAdapterRule(priority, settings);
+            //return settings == null
+            //    ? new TypeAdapterRule(priority)
+            //    : new TypeAdapterRule(priority, settings);
+
+            return CreateRuleHelper.CreateDefaultRule(settings);
         }
 
 
         private static TypeAdapterRule CreateDestinationTypeRule(TypeTuple key, TypeAdapterSettings? settings = null)
         {
-            Func<PreCompileArgument, int?> priority = arg => arg.DestinationType.GetSubclassDistance(key.Destination, true);
+            //Func<PreCompileArgument, int?> priority = arg => arg.DestinationType.GetSubclassDistance(key.Destination, true);
 
-            return settings == null
-                ? new TypeAdapterRule(priority)
-                : new TypeAdapterRule(priority, settings);
+            //return settings == null
+            //    ? new TypeAdapterRule(priority)
+            //    : new TypeAdapterRule(priority, settings);
+
+            return CreateRuleHelper.CreateDestinationTypeRule(key, settings);
         }
         private TypeAdapterRule CreateTypeTupleRule(TypeTuple key, TypeAdapterSettings? settings = null)
         {
-            Func<PreCompileArgument, int?> priority =
-                arg =>
-                {
-                    var score1 = arg.DestinationType.GetSubclassDistance(key.Destination, GetBoolSetting(nameof(TypeAdapterConfig.AllowImplicitDestinationInheritance)));
-                    if (score1 == null)
-                        return null;
-                    var score2 = arg.SourceType.GetSubclassDistance(key.Source, GetBoolSetting(nameof(TypeAdapterConfig.AllowImplicitSourceInheritance)));
-                    if (score2 == null)
-                        return null;
-                    return score1.Value + score2.Value;
-                };
+            //Func<PreCompileArgument, int?> priority =
+            //    arg =>
+            //    {
+            //        var score1 = arg.DestinationType.GetSubclassDistance(key.Destination, GetBoolSetting(nameof(TypeAdapterConfig.AllowImplicitDestinationInheritance)));
+            //        if (score1 == null)
+            //            return null;
+            //        var score2 = arg.SourceType.GetSubclassDistance(key.Source, GetBoolSetting(nameof(TypeAdapterConfig.AllowImplicitSourceInheritance)));
+            //        if (score2 == null)
+            //            return null;
+            //        return score1.Value + score2.Value;
+            //    };
 
-            return settings == null
-                ? new TypeAdapterRule(priority)
-                : new TypeAdapterRule(priority, settings);
+            //return settings == null
+            //    ? new TypeAdapterRule(priority)
+            //    : new TypeAdapterRule(priority, settings);
+
+            return CreateRuleHelper.CreateTypeTupleRule(key,
+                GetBoolSetting(nameof(TypeAdapterConfig.AllowImplicitDestinationInheritance)),
+                GetBoolSetting(nameof(TypeAdapterConfig.AllowImplicitSourceInheritance)),
+                settings);
         }
 
         private TypeAdapterSettings GetSettings(TypeTuple types, bool isForceNewConfig = false)

@@ -1067,12 +1067,12 @@ namespace Mapster
                     throw new InvalidCastException("In order to use inherits, TDestination must be inherited from TBaseDestination.");
             }
 
-            Config.AddRule(new ReadOnlyTypeAdapterRule
-            (
-                (arg =>
-                arg.SourceType == sourceType &&
-                arg.DestinationType == destType ? (int?)100 : null)
-            ));
+            //Config.AddRule(new ReadOnlyTypeAdapterRule
+            //(
+            //    (arg =>
+            //    arg.SourceType == sourceType &&
+            //    arg.DestinationType == destType ? (int?)100 : null)
+            //));
 
             Settings.Includes.Add(new TypeTuple(sourceType, destType));
 

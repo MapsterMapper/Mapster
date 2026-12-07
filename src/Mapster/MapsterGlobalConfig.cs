@@ -48,9 +48,9 @@ namespace Mapster
             result.Add(new ReadOnlyTypeAdapterRule((arg => -200), TypeAdapterSettingsFactory.GetFallBackReadOnlySettings));
 
             //dictionary accessor
-            var dSettings = TypeAdapterSettingsFactory.GetSettings;
-            dSettings.SourceType = typeof(DictionaryAdapter);
-            dSettings.DestinationType = typeof(DictionaryAdapter);
+            var dSettings = TypeAdapterSettingsFactory.GetRuleMapSettings(new TypeTuple(typeof(DictionaryAdapter), typeof(DictionaryAdapter)));
+            //dSettings.SourceType = typeof(DictionaryAdapter);
+            //dSettings.DestinationType = typeof(DictionaryAdapter);
             dSettings.ValueAccessingStrategies.Add(ValueAccessingStrategy.CustomResolverForDictionary);
             dSettings.ValueAccessingStrategies.Add(ValueAccessingStrategy.Dictionary);
 

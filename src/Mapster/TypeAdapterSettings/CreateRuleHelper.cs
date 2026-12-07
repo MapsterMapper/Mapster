@@ -7,12 +7,14 @@ namespace Mapster
 {
     internal static class CreateRuleHelper
     {
+        public readonly static TypeTuple DefaultSetterTypeTuple = new TypeTuple(typeof(void),typeof(void));
+
         internal static TypeAdapterRule CreateDestinationTypeRule(TypeTuple key, TypeAdapterSettings? settings = null)
         {
             Func<PreCompileArgument, int?> priority = arg => arg.DestinationType.GetSubclassDistance(key.Destination, true);
 
             return settings is null
-                ? new TypeAdapterRule(priority)
+                ? new TypeAdapterRule(priority,key)
                 : new TypeAdapterRule(priority, settings);
         }
 
@@ -21,7 +23,7 @@ namespace Mapster
             Func<PreCompileArgument, int?> priority = arg => -100;
 
             return settings is null
-                ? new TypeAdapterRule(priority)
+                ? new TypeAdapterRule(priority, DefaultSetterTypeTuple)
                 : new TypeAdapterRule(priority, settings);
         }
 
@@ -43,7 +45,7 @@ namespace Mapster
                 };
 
             return settings is null
-                ? new TypeAdapterRule(priority)
+                ? new TypeAdapterRule(priority,key)
                 : new TypeAdapterRule(priority, settings);
         }
 

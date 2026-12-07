@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Mapster.Models;
+using System;
 
 namespace Mapster
 {
@@ -9,9 +10,10 @@ namespace Mapster
             Priority = priority;
             Settings = settings;
         }
-        public TypeAdapterRule(Func<PreCompileArgument, int?> priority) : this()
+        public TypeAdapterRule(Func<PreCompileArgument, int?> priority, TypeTuple tuple) : this()
         {
             Priority = priority;
+            Settings = TypeAdapterSettingsFactory.GetRuleMapSettings(tuple);
         }
         public TypeAdapterRule()
         {
