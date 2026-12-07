@@ -2,10 +2,12 @@
 using Mapster.Utils;
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 // ReSharper disable once CheckNamespace
 namespace Mapster
@@ -51,7 +53,7 @@ namespace Mapster
             return !type.GetTypeInfo().IsValueType || type.IsNullable();
         }
 
-        public static bool IsPoco(this Type type)
+        public static bool IsPoco(this Type type, IEnumerable<IMemberModelEx> members)
         {
             //not nullable
             if (type.IsNullable())
@@ -67,14 +69,52 @@ namespace Mapster
             if (type.IsClass && type.GetProperties().Count() != 0)
                 return true;
 
-            return type.GetFieldsAndProperties().Any(it => (it.SetterModifier & (AccessModifier.Public | AccessModifier.NonPublic)) != 0);
+            return members.Any(it => (it.SetterModifier & (AccessModifier.Public | AccessModifier.NonPublic)) != 0);
         }
 
-        public static IEnumerable<IMemberModelEx> GetFieldsAndProperties(this Type type, bool includeNonPublic = false, AttributeMetadataCache? attributeMetadata = null)
+        public static MappingTypeModel GetMappingTypeModel(this Type type)
         {
-            var bindingFlags = BindingFlags.Instance | BindingFlags.Public;
+            return new(type, type.GetAllFieldsAndProperties());
+        }
+
+        public static IEnumerable<IMemberModelEx> GetFieldsAndProperties(this Type type, PreCompileArgument arg, bool includeNonPublic = false)
+        {
+           arg.TypeMemberModelsCache.TryGetValue(type, out var model);
+
+            if(model is null)
+            {
+                model = new(type, type.GetAllFieldsAndProperties());
+                arg.TypeMemberModelsCache[type] = model;
+            }
+
+            if(includeNonPublic)
+                return model.Members;
+
+            return model.Members.Where(member => ((member.Info as MemberInfo)?.IsPublicPropertyOrField()).GetValueOrDefault());
+
+        }
+
+        public static IEnumerable<IMemberModelEx> GetFieldsAndProperties(this Type type, CompileArgument arg, bool includeNonPublic = false)
+        {
+            arg.Context.ConfigSnapshot.TypeMemberModelsCache.TryGetValue(type, out var model);
+
+            if (model is null)
+            {
+                model = new(type, type.GetAllFieldsAndProperties());
+                arg.Context.ConfigSnapshot.TypeMemberModelsCache[type] = model;
+            }
+
             if (includeNonPublic)
-                bindingFlags |= BindingFlags.NonPublic;
+                return model.Members;
+
+            return model.Members.Where(member => ((member.Info as MemberInfo)?.IsPublicPropertyOrField()).GetValueOrDefault());
+        }
+
+        private static IEnumerable<IMemberModelEx> GetAllFieldsAndProperties(this Type type)
+        {
+            IEnumerable<MemberInfo> members = type.GetTypeInfo().IsInterface 
+                ? GetAllInterfaces(type).SelectMany(type => type.GetPropertiesOrFields())
+                : type.GetPropertiesOrFields();
 
             var currentTypeMembers = type.FindMembers(MemberTypes.Property | MemberTypes.Field,
                  BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
@@ -82,22 +122,43 @@ namespace Mapster
 
             var firstMembersByName = CreateFirstMembersByName(currentTypeMembers);
 
-            if (type.GetTypeInfo().IsInterface)
-            {
-                var allInterfaces = GetAllInterfaces(type);
-                return allInterfaces.SelectMany(GetPropertiesFunc);
-            }
-
-            return GetPropertiesFunc(type).Concat(GetFieldsFunc(type));
+            return GetPropertiesFunc(members).Concat(GetFieldsFunc(members));
 
 
-            IEnumerable<IMemberModelEx> GetPropertiesFunc(Type t) => t.GetProperties(bindingFlags)
+            IEnumerable<IMemberModelEx> GetPropertiesFunc(IEnumerable<MemberInfo> t) =>
+                t.OfType<PropertyInfo>()
                 .Where(x => x.GetIndexParameters().Length == 0).DropHiddenMembers(firstMembersByName)
-                .Select(x => new PropertyModel(x, attributeMetadata));
+                .Select(x => new PropertyModel(x));
 
-            IEnumerable<IMemberModelEx> GetFieldsFunc(Type t) =>
-                t.GetFields(bindingFlags).DropHiddenMembers(firstMembersByName)
-                .Select(x => new FieldModel(x, attributeMetadata));
+            IEnumerable<IMemberModelEx> GetFieldsFunc(IEnumerable<MemberInfo> t) =>
+                t.OfType<FieldInfo>()
+                .DropHiddenMembers(firstMembersByName)
+                .Select(x => new FieldModel(x));
+        }
+
+        public static MemberInfo[] GetPropertiesOrFields(this Type type)
+        {
+            return type.FindMembers(MemberTypes.Property | MemberTypes.Field,
+                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                 (x, y) => true, true);
+        }
+
+        public static bool IsPublicPropertyOrField(this MemberInfo member)
+        {
+            if (member is PropertyInfo property)
+                return property.IsPublicProperty();
+            if (member is FieldInfo field)
+                return field.IsPublic;
+
+            return false;
+        } 
+        public static bool IsPublicProperty(this PropertyInfo property)
+        {
+            if (property.CanRead && property.GetMethod.IsPublic) return true;
+
+            if (property.CanWrite && property.SetMethod.IsPublic) return true;
+
+            return false;
         }
 
         public static IEnumerable<T> DropHiddenMembers<T>(this IEnumerable<T> allMembers, ICollection<MemberInfo> currentTypeMembers) where T : MemberInfo
@@ -362,8 +423,6 @@ namespace Mapster
         {
             var memberName = getMemberNames.Select(func => func(member, side))
                 .FirstOrDefault(name => name != null);
-            if (memberName == null && arg.ConstructorMapping == true)
-                memberName = member.Name.ToPascalCase();
             if (memberName == null)
                 memberName = member.Name;
 
@@ -375,8 +434,15 @@ namespace Mapster
             return type == typeof(object) || type.UnwrapNullable().IsConvertible();
         }
 
-        public static Expression CreateDefault(this Type type)
+        public static Expression CreateDefault(this Type type, CompileArgument? arg = null, MemberMapping? member = null)
         {
+            if(arg !=null && arg.Settings.CustomDefaultValue != null)
+                return arg.Settings.CustomDefaultValue;
+
+            if (member != null && member.OverrideSettings != null
+                && member.OverrideSettings.CustomDefaultValue != null)
+                return member.OverrideSettings.CustomDefaultValue;
+
             return type.CanBeNull()
                 ? Expression.Constant(null, type)
                 : Expression.Constant(Activator.CreateInstance(type), type);
@@ -398,6 +464,22 @@ namespace Mapster
             if (type.GetTypeInfo().IsValueType)
                 return true;
             return type.GetConstructor(Type.EmptyTypes) != null;
+        }
+
+        public static bool HasDefaultConstructor(this Type type, IEnumerable<ConstructorInfo> constructors, out ConstructorInfo? constructor)
+        {
+            constructor = null;
+
+            if (type == typeof(void)
+                || type.GetTypeInfo().IsAbstract
+                || type.GetTypeInfo().IsInterface
+                )
+                return false;
+            if (type.GetTypeInfo().IsValueType)
+                return true;
+
+            constructor = constructors.Where(x => x.GetParameters().Length == 0).FirstOrDefault();
+            return constructor != null;
         }
 
         public static IEnumerable<InvokerModel> Next(this IEnumerable<InvokerModel> resolvers, IgnoreDictionary ignore, ParameterExpression source, string destName)
@@ -471,7 +553,7 @@ namespace Mapster
             return type.IsMapsterPrimitive() || type.IsRecordType();
         }
 
-        public static bool IsNotSelfCreation(this Type type)
+        public static bool IsNotSelfCreation(this Type type, IEnumerable<IMemberModelEx> members)
         {
             if (type.IsMapsterPrimitive())
                 return false;
@@ -483,7 +565,7 @@ namespace Mapster
                 return true;
             
 
-            return type.GetFieldsAndProperties().All(it => (it.SetterModifier & (AccessModifier.Public | AccessModifier.NonPublic)) == 0);
+            return members.All(it => (it.SetterModifier & (AccessModifier.Public | AccessModifier.NonPublic)) == 0);
         }
 
         public static bool IsNotCustomConverterFactory(this CompileArgument arg, TypeAdapterRule? rule)
@@ -505,6 +587,56 @@ namespace Mapster
                 return inputType.GetGenericArguments()[0];
 
             return inputType;
+        }
+
+        internal static int? GetSubclassDistance(this Type type1, Type type2, bool allowInheritance)
+        {
+            //Support for using ValueType mapping configurations of types, for mapping cases on Nulllable ValueType values
+            if (type2.IsInterface && type1.IsNullable() && !type1.ContainsGenericParameters)
+                type1 = type1.GetGenericArguments().FirstOrDefault();
+
+            if (type1 == type2)
+                return 50;
+
+            //generic type definition
+            int score = 35;
+            if (type2.GetTypeInfo().IsGenericTypeDefinition)
+            {
+                while (type1 != null && type1.GetTypeInfo().IsGenericType && type1.GetGenericTypeDefinition() != type2)
+                {
+                    score--;
+                    type1 = type1.GetTypeInfo().BaseType;
+                }
+                return type1 != null && type1.GetTypeInfo().IsGenericType && type1.GetGenericTypeDefinition() == type2
+                    ? (int?)score
+                    : null;
+            }
+            if (!allowInheritance)
+                return null;
+
+            if (!type2.GetTypeInfo().IsAssignableFrom(type1.GetTypeInfo()))
+                return null;
+
+            //interface
+            if (type2.GetTypeInfo().IsInterface)
+                return 25;
+
+            //base type
+            score = 50;
+            while (type1 != null && type1 != type2)
+            {
+                score--;
+                type1 = type1.GetTypeInfo().BaseType;
+            }
+            return score;
+        }
+
+        internal static bool IsAutoBackingField(this FieldInfo field)
+        {
+            var name = field.Name;
+            return name.Length > 17
+                && name[0] == '<'
+                && name.EndsWith(">k__BackingField", StringComparison.Ordinal);
         }
     }
 }
