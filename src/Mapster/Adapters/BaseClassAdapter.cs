@@ -112,6 +112,7 @@ namespace Mapster.Adapters
                     Source = (ParameterExpression)source,
                     Destination = (ParameterExpression?)destination,
                     UseDestinationValue = IsCanUsingDestinationValue(arg, destinationMember),
+                    IgnoreNonMapped = arg.Settings.IgnoreNonMapped == true,
                 };
                 if(arg.MapType == MapType.ApplyNullPropagation &&
                     getter == null && !arg.DestinationType.IsRecordType()  
@@ -310,9 +311,17 @@ namespace Mapster.Adapters
 
         protected void IgnoreNonMapped (ClassModel classModel, CompileArgument arg)
         {
+            var mappedMembers = arg.Settings.Resolvers
+                .Where(r => !arg.Settings.Ignore.TryGetValue(r.DestinationMemberName, out var item) || item.Condition != null)
+                .Select(r =>
+                {
+                    var dotIndex = r.DestinationMemberName.IndexOf('.');
+                    return dotIndex >= 0 ? r.DestinationMemberName.Substring(0, dotIndex) : r.DestinationMemberName;
+                });
+
             var notMappingToIgnore = LinqCompat.ExceptBy(
                 classModel.Members,
-                arg.Settings.Resolvers.Select(x => x.DestinationMemberName),
+                mappedMembers,
                 y => y.Name);
 
             foreach (var item in notMappingToIgnore)

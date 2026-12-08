@@ -544,6 +544,8 @@ namespace Mapster
                 {
                     arg.Settings.Resolvers.AddRange(mapping.NextResolvers);
                     arg.Settings.Ignore.Apply(mapping.NextIgnore);
+                    if (sourceType == typeof(Never) && mapping.IgnoreNonMapped)
+                        arg.Settings.IgnoreNonMapped = true;
                     arg.UseDestinationValue = mapping.UseDestinationValue;
                 }
 
