@@ -32,7 +32,46 @@ namespace Mapster.Tests
             dto.Name3.ShouldBeNull();
         }
 
+        [TestMethod]
+        public void Ignore_Non_Map_CorrectWork_With_DeepDestinationProperty_Mapping()
+        {
+            var config = new TypeAdapterConfig();
+                        
+            config.NewConfig<SrcData, DestWorld>()
+                .Map(dest => dest.Hello.Data, src => src.Data)
+                .IgnoreNonMapped(true);
+
+            var src = new SrcData { Id = 42, Data = "Hello" };
+
+            var result = src.Adapt<SrcData, DestWorld>(config);
+
+            result.Id.ShouldBe(default);
+            result.Hello.ShouldNotBeNull();
+            result.Hello.Data.ShouldBe("Hello");
+        }
+
         #region test classes
+
+        public class DestWorld
+        {
+            public int Id { get; set; }
+
+            public Hello Hello { get; set; }
+        }
+
+        public class SrcData
+        {
+            public int Id { get; set; }
+
+            public string Data { get; set; }
+        }
+
+        public class Hello
+        {
+            public string Id2 { get; set; }
+            public string Data { get; set; }
+        }
+
         public class SimplePoco
         {
             public Guid Id { get; set; }

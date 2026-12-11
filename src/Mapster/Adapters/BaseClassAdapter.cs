@@ -84,7 +84,13 @@ namespace Mapster.Adapters
                 propertyModel.
                     UseDestinationValue = IsCanUsingDestinationValue(arg, destinationMember);
 
-                                
+                if(propertyModel.IsNotFoundGetter
+                    && propertyModel.Ignore.WithOutCondition
+                    && propertyModel.HasSettings())
+                {
+                    //add source and mark it isCustomMap == true
+                    propertyModel.GetterLines.Add(new GetterLine(source, Expression.New(typeof(Never)), null, true));
+                }
                 
                 if (arg.DestinationType.IsRecordType())
                 {
