@@ -31,5 +31,13 @@ namespace Mapster.Adapters
         {
             return CreateInstantiationExpression(source, arg);
         }
+
+        protected override Expression DefaultValueForDestinationType(CompileArgument arg)
+        {
+            if (arg.DestinationType.IsCollectionCompatible() && arg.Settings.TransformNullToEmptyCollection == true)
+                return Expression.New(CollectionAdapter.GetDestinationTypeFromInit(arg));
+
+            return base.DefaultValueForDestinationType(arg);
+        }
     }
 }
