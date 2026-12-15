@@ -11,18 +11,22 @@ namespace Mapster
     {
         TSource Source { get; }
         TSource IAdapterBuilder<TSource>.Source => Source;
-        TypeAdapterConfig Config { get; set; }
-        TypeAdapterConfig IAdapterBuilder.Config => Config;
+        ITypeAdapterConfig Config { get; set; }
+        ITypeAdapterMappingFuncProducer ConfigSnapshot { get; set; }
+        ITypeAdapterConfig IAdapterBuilder.Config => Config;
 
         private Dictionary<string, object>? _parameters;
         Dictionary<string, object> Parameters => _parameters ??= new Dictionary<string, object>();
         Dictionary<string, object> IAdapterBuilder.Parameters => Parameters;
         bool IAdapterBuilder.HasParameter => _parameters != null && _parameters.Count > 0;
 
-        internal TypeAdapterBuilder(TSource source, TypeAdapterConfig config)
+        internal TypeAdapterBuilder(TSource source, ITypeAdapterConfig config)
         {
             Source = source;
             Config = config;
+            ConfigSnapshot = config == MapsterGlobalConfig.GlobalSettings 
+                ? MapsterGlobalConfig.GlobalSettings.GetGlobalSnapshot 
+                : config.GetSnapshot;
         }
 
 
@@ -34,7 +38,7 @@ namespace Mapster
 		/// <param name="key2"></param>
 		/// <returns></returns>
 		[SuppressMessage("ReSharper", "ExplicitCallerInfoArgument")]
-        public ITypeAdapterBuilder<TSource> ForkConfig(Action<TypeAdapterConfig> action,
+        public ITypeAdapterBuilder<TSource> ForkConfig(Action<ITypeAdapterConfig> action,
 #if !NET40
             [CallerFilePath]
 #endif
@@ -45,6 +49,7 @@ namespace Mapster
             int key2 = 0)
         {
             Config = Config.Fork(action, key1, key2);
+            ConfigSnapshot = Config.GetSnapshot; 
             return this;
         }
 
@@ -99,7 +104,7 @@ namespace Mapster
 		/// <returns></returns>
 		private TDestination Map<TDestination>()
         {
-            var fn = Config.GetMapFunction<TSource, TDestination>();
+            var fn = ConfigSnapshot.GetMapFunction<TSource, TDestination>();
             return fn(Source);
         }
 
@@ -123,7 +128,7 @@ namespace Mapster
 
         private TDestination MapToTarget<TDestination>(TDestination destination)
         {
-            var fn = Config.GetMapToTargetFunction<TSource, TDestination>();
+            var fn = ConfigSnapshot.GetMapToTargetFunction<TSource, TDestination>();
             return fn(Source, destination);
         }
 
@@ -136,7 +141,7 @@ namespace Mapster
 		public Expression<Func<TSource, TDestination>> CreateMapExpression<TDestination>()
         {
             var tuple = new TypeTuple(typeof(TSource), typeof(TDestination));
-            return (Expression<Func<TSource, TDestination>>) Config.CreateMapExpression(tuple, MapType.Map);
+            return (Expression<Func<TSource, TDestination>>) ConfigSnapshot.CreateMapExpression(tuple, MapType.Map);
         }
 
 
@@ -148,7 +153,7 @@ namespace Mapster
 		public Expression<Func<TSource, TDestination, TDestination>> CreateMapToTargetExpression<TDestination>()
         {
             var tuple = new TypeTuple(typeof(TSource), typeof(TDestination));
-            return (Expression<Func<TSource, TDestination, TDestination>>) Config.CreateMapExpression(tuple, MapType.MapToTarget);
+            return (Expression<Func<TSource, TDestination, TDestination>>) ConfigSnapshot.CreateMapExpression(tuple, MapType.MapToTarget);
         }
 
 
@@ -160,7 +165,7 @@ namespace Mapster
 		public Expression<Func<TSource, TDestination>> CreateProjectionExpression<TDestination>()
         {
             var tuple = new TypeTuple(typeof(TSource), typeof(TDestination));
-            return (Expression<Func<TSource, TDestination>>) Config.CreateMapExpression(tuple, MapType.Projection);
+            return (Expression<Func<TSource, TDestination>>) ConfigSnapshot.CreateMapExpression(tuple, MapType.Projection);
         }
     }
 }
