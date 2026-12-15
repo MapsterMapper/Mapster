@@ -7,7 +7,7 @@ on:
   push:
     branches: [ "master", "main", "development", "**" ]
   pull_request:
-    branches: [ "master", "main", "development" ]
+    branches: [ "master", "main", "development", "LTS" ]
 jobs:
   build:
     runs-on: ubuntu-latest
