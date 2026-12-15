@@ -212,5 +212,41 @@ namespace Mapster.Adapters
                 getter);
             return ExpressionEx.ForLoop(source, item, set);
         }
+
+        protected override Expression DefaultValueForDestinationType(CompileArgument arg)
+        {
+            if (arg.Settings.TransformNullToEmptyCollection == true)
+                return Expression.New(CollectionAdapter.GetDestinationTypeFromInit(arg));
+
+            return base.DefaultValueForDestinationType(arg);
+        }
+
+
+        internal static Type GetDestinationTypeFromInit(CompileArgument arg)
+        {
+            var listType = arg.DestinationType;
+
+            if (arg.DestinationType.GetTypeInfo().IsInterface)
+            {
+                var dict = arg.DestinationType.GetDictionaryType();
+                if (dict != null)
+                {
+                    var dictArgs = dict.GetGenericArguments();
+                    listType = typeof(Dictionary<,>).MakeGenericType(dictArgs);
+                }
+                else if (arg.DestinationType.IsAssignableFromList())
+                {
+                    var destinationElementType = arg.DestinationType.ExtractCollectionType();
+                    listType = typeof(List<>).MakeGenericType(destinationElementType);
+                }
+                else // if (arg.DestinationType.IsAssignableFromSet())
+                {
+                    var destinationElementType = arg.DestinationType.ExtractCollectionType();
+                    listType = typeof(HashSet<>).MakeGenericType(destinationElementType);
+                }
+            }
+
+            return listType;
+        }
     }
 }

@@ -204,6 +204,12 @@ namespace Mapster
 
         internal bool Compiled { get; set; }
 
+        public bool? TransformNullToEmptyCollection
+        {
+            get => Get(nameof(TransformNullToEmptyCollection));
+            set => Set(nameof(TransformNullToEmptyCollection), value);
+        }
+
         public TypeAdapterSettings Clone()
         {
             var settings = new TypeAdapterSettings();

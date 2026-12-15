@@ -208,7 +208,7 @@ namespace Mapster.Adapters
             /// Not create destination is abstract type if source is null
             if (arg.DestinationType.IsAbstract)
                 blocks.Add(Expression.IfThen(Expression.Equal(source, Expression.Constant(null, arg.SourceType)), 
-                    Expression.Return(label, Expression.Default(arg.DestinationType))));
+                    Expression.Return(label, DefaultValueForDestinationType(arg))));
 
             //new TDest();
             Expression transformedSource = source;
@@ -259,7 +259,7 @@ namespace Mapster.Adapters
                     var compareNull = Expression.Equal(source, Expression.Constant(null, source.Type));
                     blocks.Add(
                         Expression.IfThen(compareNull,
-                            Expression.Return(label, arg.DestinationType.CreateDefault()))
+                            Expression.Return(label, DefaultValueForDestinationType(arg)))
                     );
                 }
 
@@ -390,7 +390,7 @@ namespace Mapster.Adapters
 
             //projection null is handled by EF
             if (arg.MapType != MapType.Projection)
-                exp = source.NotNullReturn(exp);
+                exp = source.NotNullReturn(exp, DefaultValueForDestinationType(arg));
 
             return exp;
         }
@@ -533,6 +533,14 @@ namespace Mapster.Adapters
             }
 
             return exp.To(destinationType);
+        }
+
+        protected virtual Expression DefaultValueForDestinationType(CompileArgument arg)
+        {
+            if (arg.DestinationType.IsAbstract)
+                return Expression.Default(arg.DestinationType);
+
+           return arg.DestinationType.CreateDefault();
         }
     }
 }
