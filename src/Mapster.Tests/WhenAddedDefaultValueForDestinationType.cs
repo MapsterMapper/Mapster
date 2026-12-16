@@ -14,6 +14,8 @@ namespace Mapster.Tests
             var config = new TypeAdapterConfig();
             config.Default.TransformNullToEmptyCollection(true);
 
+            var mapper = new Mapper(config);
+
             NullSource src = null;
             List<string>? srcList = null;
             NullSourceInsaider sourceInsaider = new();
@@ -22,7 +24,10 @@ namespace Mapster.Tests
             var resultToICollection = srcList.Adapt<List<string>, ICollection<string>>(config);
             var resultInsaider = sourceInsaider.Adapt<DestNotNullSourceInsaider>(config);
 
-            var resultMapper = new Mapper(config).Map<List<string>>(srcList);
+            var resultMapper = mapper.Map<List<string>>(srcList);
+            var resultIsArray = mapper.Map<string[]>(srcList);
+
+
 
             new object()
                 .ShouldSatisfyAllConditions(() =>
@@ -37,6 +42,7 @@ namespace Mapster.Tests
                     notError.ShouldNotBeNull();
                     result.ShouldNotBeNull();
                     resultMapper.ShouldNotBeNull();
+                    resultIsArray.ShouldNotBeNull();
                     resultToICollection.ShouldNotBeNull();
                     resultInsaider.Strings.ShouldNotBeNull();
                     
