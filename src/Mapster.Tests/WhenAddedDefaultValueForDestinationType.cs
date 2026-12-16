@@ -1,4 +1,5 @@
-﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using MapsterMapper;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
 using System.Collections.Generic;
 
@@ -21,6 +22,8 @@ namespace Mapster.Tests
             var resultToICollection = srcList.Adapt<List<string>, ICollection<string>>(config);
             var resultInsaider = sourceInsaider.Adapt<DestNotNullSourceInsaider>(config);
 
+            var resultMapper = new Mapper(config).Map<List<string>>(srcList);
+
             new object()
                 .ShouldSatisfyAllConditions(() =>
                 {
@@ -33,8 +36,10 @@ namespace Mapster.Tests
 
                     notError.ShouldNotBeNull();
                     result.ShouldNotBeNull();
+                    resultMapper.ShouldNotBeNull();
                     resultToICollection.ShouldNotBeNull();
                     resultInsaider.Strings.ShouldNotBeNull();
+                    
                 });
         }
 
