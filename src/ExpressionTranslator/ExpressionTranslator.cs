@@ -2013,7 +2013,7 @@ namespace ExpressionDebugger
 
             var operand = node.NodeType == ExpressionType.Quote && node.Operand.NodeType == ExpressionType.Lambda
                 ? VisitLambda((LambdaExpression)node.Operand, LambdaType.PrivateLambda)
-                : VisitUnary(node.Operand, node.NodeType);
+                : VisitUnary(node.Operand, IsBitwiseNot(node) ? ExpressionType.OnesComplement : node.NodeType);
 
             switch (node.NodeType)
             {
@@ -2023,6 +2023,16 @@ namespace ExpressionDebugger
             }
 
             return node.Update(operand);
+        }
+
+        private static bool IsBitwiseNot(UnaryExpression node)
+        {
+            if (node.NodeType != ExpressionType.Not)
+                return false;
+            if (node.Method != null)
+                return node.Method.Name == "op_OnesComplement";
+            var type = Nullable.GetUnderlyingType(node.Operand.Type) ?? node.Operand.Type;
+            return type != typeof(bool);
         }
 
         public override string ToString()
