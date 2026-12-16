@@ -871,6 +871,25 @@ namespace ExpressionDebugger.Tests
         }
 
         [TestMethod]
+        public void TestNot_Bitwise()
+        {
+            Expression<Func<int, int>> fn = x => ~x;
+            Expression<Func<int?, int?>> fn2 = x => ~x;
+            Expression<Func<BindingFlags, BindingFlags>> fn3 = x => ~x;
+            Expression<Func<bool, bool>> fn4 = x => !x;
+            Expression<Func<bool?, bool?>> fn5 = x => !x;
+
+            Assert.AreEqual("~x", fn.Body.ToScript());
+            Assert.AreEqual("~x", fn2.Body.ToScript());
+            Assert.AreEqual("(BindingFlags)~(int)x", fn3.Body.ToScript());
+            Assert.AreEqual("!x", fn4.Body.ToScript());
+            Assert.AreEqual("!x", fn5.Body.ToScript());
+
+            var compiled = fn.CompileWithDebugInfo(new ExpressionCompilationOptions { ThrowOnFailedCompilation = true });
+            Assert.AreEqual(-6, compiled(5));
+        }
+
+        [TestMethod]
         public void TestCharConstantEscapes()
         {
             Assert.AreEqual(@"'\n'", Expression.Constant('\n').ToScript());
