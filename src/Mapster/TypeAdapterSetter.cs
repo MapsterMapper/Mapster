@@ -402,6 +402,13 @@ namespace Mapster
             setter.Settings.TransformNullToEmptyCollection = value;
             return setter;
         }
+        public static TSetter IgnoredNullSourceWhenMapToTarget<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        {
+            setter.CheckCompiled();
+
+            setter.Settings.IgnoredNullSourceWhenMapToTarget = value;
+            return setter;
+        }
     }
 
     public class TypeAdapterSetter<TDestination> : TypeAdapterSetter

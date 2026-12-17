@@ -257,10 +257,26 @@ namespace Mapster.Adapters
                 if (source.CanBeNull())
                 {
                     var compareNull = Expression.Equal(source, Expression.Constant(null, source.Type));
-                    blocks.Add(
+
+                    if (arg.MapType == MapType.MapToTarget && arg.Settings.IgnoredNullSourceWhenMapToTarget == true)
+                    {
+                        var transformDest = destination;
+
+                        if (arg.DestinationType.IsRecordType())
+                            transformDest = arg.Context.Config.CreateMapInvokeExpressionBody(arg.DestinationType, arg.DestinationType, destination);
+
+                        blocks.Add(
+                        Expression.IfThen(compareNull,
+                            Expression.Return(label, transformDest))
+                            );
+                    }
+                    else
+                    {
+                        blocks.Add(
                         Expression.IfThen(compareNull,
                             Expression.Return(label, DefaultValueForDestinationType(arg)))
-                    );
+                        );
+                    }
                 }
 
                 //var result = new TDest();
@@ -391,7 +407,7 @@ namespace Mapster.Adapters
             //projection null is handled by EF
             if (arg.MapType != MapType.Projection)
                 exp = source.NotNullReturn(exp, DefaultValueForDestinationType(arg));
-
+            
             return exp;
         }
 
@@ -490,6 +506,8 @@ namespace Mapster.Adapters
             if (_source.Type == destinationType && arg.MapType == MapType.Projection)
                 return _source;
 
+            
+
             TypeAdapterRule? rule;
             var tuple = new TypeTuple(_source.Type, destinationType);
             arg.Context.Config.RuleMap.TryGetValue(tuple, out rule);
@@ -530,6 +548,12 @@ namespace Mapster.Adapters
 
                     return CreateAdaptExpressionCore(exp, destinationType, argExt, mapping, destination).To(destinationType);
                 }
+            }
+
+            if (arg.MapType == MapType.MapToTarget && mapping?.Getter.CanBeNull() == true)
+            {
+                if (arg.Settings.IgnoredNullSourceWhenMapToTarget == true)
+                   exp = mapping.Getter.NotNullReturn(exp.To(destinationType), mapping.DestinationMember.GetExpression(mapping.Destination!));
             }
 
             return exp.To(destinationType);
