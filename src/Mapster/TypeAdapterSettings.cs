@@ -210,6 +210,12 @@ namespace Mapster
             set => Set(nameof(TransformNullToEmptyCollection), value);
         }
 
+        public bool? IgnoredNullSourceWhenMapToTarget
+        {
+            get => Get(nameof(IgnoredNullSourceWhenMapToTarget));
+            set => Set(nameof(IgnoredNullSourceWhenMapToTarget), value);
+        }
+
         public TypeAdapterSettings Clone()
         {
             var settings = new TypeAdapterSettings();
