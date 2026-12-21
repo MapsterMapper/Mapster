@@ -97,7 +97,7 @@ namespace Mapster
         }
 
         /// <summary>
-        /// Adapt the source object to the existing destination object.
+        /// Adapt the TSource to TDestination in context using source object and the existing destination object.
         /// </summary>
         /// <typeparam name="TSource">Source type.</typeparam>
         /// <typeparam name="TDestination">Destination type.</typeparam>
@@ -177,7 +177,7 @@ namespace Mapster
         }
 
         /// <summary>
-        /// Adapt the source object to an existing destination object.
+        /// Adapt the TSource to TDestination in context using source object and the existing destination object.
         /// </summary>
         /// <param name="source">Source object to adapt.</param>
         /// <param name="destination">Destination object to populate.</param>
@@ -282,6 +282,60 @@ namespace Mapster
             configAction(setter);
             setter.Settings.Resolvers.Reverse();
             return source.Adapt<TDestination>(config);
+        }
+
+        /// <summary>
+        /// Adapt the source object to the existing destination object.
+        /// </summary>
+        /// <typeparam name="TSource">Source type.</typeparam>
+        /// <typeparam name="TDestination">Destination type.</typeparam>
+        /// <param name="source">Source object to adapt.</param>
+        /// <param name="destination">The destination object to populate.</param>
+        /// <param name="config">Configuration</param>
+        /// <returns>Adapted destination type.</returns>
+        public static void Adapt<TSource, TDestination>(this TSource source, ref TDestination destination, TypeAdapterConfig config)
+        {
+            destination = source.Adapt(destination, config);
+        }
+
+        /// <summary>
+        /// Adapt the source object to the existing destination object.
+        /// </summary>
+        /// <typeparam name="TSource">Source type.</typeparam>
+        /// <typeparam name="TDestination">Destination type.</typeparam>
+        /// <param name="source">Source object to adapt.</param>
+        /// <param name="destination">The destination object to populate.</param>
+        /// <param name="config">Configuration</param>
+        /// <returns>Adapted destination type.</returns>
+        public static void Adapt<TSource, TDestination>(this TSource source, ref TDestination destination)
+        {
+            destination = source.Adapt(destination, TypeAdapterConfig.GlobalSettings);
+        }
+
+
+        /// <summary>
+        /// Adapt the source object to an existing destination object.
+        /// </summary>
+        /// <param name="source">Source object to adapt.</param>
+        /// <param name="destination">Destination object to populate.</param>
+        /// <param name="sourceType">The type of the source object.</param>
+        /// <param name="destinationType">The type of the destination object.</param>
+        /// <param name="config">Configuration</param>
+        public static void Adapt(this object source, ref object destination, Type sourceType, Type destinationType, TypeAdapterConfig config)
+        {
+            destination = source.Adapt(destination, sourceType, destinationType, config)!;
+        }
+
+        /// <summary>
+        /// Adapt the source object to an existing destination object.
+        /// </summary>
+        /// <param name="source">Source object to adapt.</param>
+        /// <param name="destination">Destination object to populate.</param>
+        /// <param name="sourceType">The type of the source object.</param>
+        /// <param name="destinationType">The type of the destination object.</param>
+        public static void Adapt(this object source, ref object destination, Type sourceType, Type destinationType)
+        {
+            destination = source.Adapt(destination, sourceType, destinationType, TypeAdapterConfig.GlobalSettings)!;
         }
     }
 
