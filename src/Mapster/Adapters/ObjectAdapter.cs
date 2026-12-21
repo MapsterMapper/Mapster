@@ -34,18 +34,25 @@ namespace Mapster.Adapters
 
         protected override Expression DefaultValueForDestinationType(CompileArgument arg)
         {
-            if (arg.DestinationType.IsCollectionCompatible() && arg.Settings.TransformNullToEmptyCollection == true)
+            if(arg.Settings.TransformNullToEmptyCollection == true)
             {
-
-                if (arg.DestinationType.IsArray)
+                if (arg.DestinationType.IsArray && arg.DestinationType.GetArrayRank() > 1)
                 {
-                    if (arg.DestinationType.GetArrayRank() > 1)
-                        return base.DefaultValueForDestinationType(arg);
-
-                    return ArrayAdapter.GetDestinationEmptyOrCustomDefault(arg);
+                    return MultiDimensionalArrayAdapter.GetDestinationEmptyOrCustomDefault(arg);
                 }
-                else
-                    return Expression.New(CollectionAdapter.GetDestinationTypeFromInit(arg));
+                else if (arg.DestinationType.IsCollectionCompatible())
+                {
+
+                    if (arg.DestinationType.IsArray)
+                    {
+                        if (arg.DestinationType.GetArrayRank() > 1)
+                            return base.DefaultValueForDestinationType(arg);
+
+                        return ArrayAdapter.GetDestinationEmptyOrCustomDefault(arg);
+                    }
+                    else
+                        return Expression.New(CollectionAdapter.GetDestinationTypeFromInit(arg));
+                }
             }
 
             return base.DefaultValueForDestinationType(arg);
