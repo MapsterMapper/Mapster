@@ -16,7 +16,9 @@ namespace Mapster.Adapters
         protected override bool UseTargetValue => false;
         protected override bool CanMap(PreCompileArgument arg)
         {
-            return arg.DestinationType.IsRecordType();
+            // Abstract records cannot be constructed. Leave them to the class/primitive
+            // adapters so mapping behaves like an abstract class destination (#1037).
+            return arg.DestinationType.IsRecordType() && !arg.DestinationType.IsAbstract;
         }
 
         protected override bool CanInline(Expression source, Expression? destination, CompileArgument arg)
@@ -40,11 +42,16 @@ namespace Mapster.Adapters
             else
             {
                 var ctor = arg.DestinationType.GetConstructors()
-                        .OrderByDescending(it => it.GetParameters().Length).ToArray().FirstOrDefault(); // Will be used public constructor with the maximum number of parameters 
-                var classModel = GetConstructorModel(ctor, false);
-                var restorParamModel = GetSetterModel(arg);
-                var classConverter = CreateClassConverter(source, classModel, arg, ctorMapping: true);
-                installExpr = CreateInstantiationExpression(source, classConverter, arg, destination, restorParamModel);
+                        .OrderByDescending(it => it.GetParameters().Length).FirstOrDefault(); // Will be used public constructor with the maximum number of parameters
+                if (ctor == null)
+                    installExpr = base.CreateInstantiationExpression(source, destination, arg);
+                else
+                {
+                    var classModel = GetConstructorModel(ctor, false);
+                    var restorParamModel = GetSetterModel(arg);
+                    var classConverter = CreateClassConverter(source, classModel, arg, ctorMapping: true);
+                    installExpr = CreateInstantiationExpression(source, classConverter, arg, destination, restorParamModel);
+                }
             }
 
 
