@@ -71,6 +71,29 @@ namespace Mapster.Tests
                 });
         }
 
+        [TestMethod]
+        public void NullSrcActive_MultiDimensionalArray()
+        {
+            var config = new TypeAdapterConfig();
+            config.Default.TransformNullToEmptyCollection(true);
+
+            var source = new List<int> { 1, 2, 3, 4, 5 };
+            List<int> sourceNull = null;
+
+            var result = sourceNull.Adapt<int[,]>(config);
+            var resultJaggedArray = sourceNull.Adapt<int[][,]>(config);
+
+            new object()
+                .ShouldSatisfyAllConditions(() =>
+                {
+                    result.ShouldNotBeNull();
+                    resultJaggedArray.ShouldNotBeNull();
+
+                    result.Length.ShouldBe(0);
+                    resultJaggedArray.Length.ShouldBe(0);
+                });
+        }
+
         public class NullSource
         {
 
