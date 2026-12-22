@@ -19,7 +19,7 @@ namespace Mapster.Adapters
                 return source;
             if (destType == typeof(object))
                 return Expression.Convert(source, destType);
-            return arg.Context.Config.CreateDynamicMapInvokeExpressionBody(arg.DestinationType, source);
+            return arg.Context.ConfigSnapshot.CreateDynamicMapInvokeExpressionBody(arg.DestinationType, source);
         }
 
         protected override Expression CreateBlockExpression(Expression source, Expression destination, CompileArgument arg)
@@ -27,7 +27,7 @@ namespace Mapster.Adapters
             return Expression.Empty();
         }
 
-        protected override Expression CreateInlineExpression(Expression source, CompileArgument arg, bool IsRequiredOnly = false)
+        protected override Expression CreateInlineExpression(Expression source, CompileArgument arg)
         {
             return CreateInstantiationExpression(source, arg);
         }
