@@ -183,6 +183,75 @@ namespace Mapster.Tests
 
         }
 
+        [TestMethod]
+        [DataRow(true, false)]
+        [DataRow(false, true)]
+        public void Self_Referencing_Collection_Should_Compile(bool explicitMapping, bool explicitMappingPrimitive)
+        {
+            // https://github.com/MapsterMapper/Mapster/issues/571
+            var config = new TypeAdapterConfig
+            {
+                RequireExplicitMapping = explicitMapping,
+                RequireExplicitMappingPrimitive = explicitMappingPrimitive
+            };
+            config.NewConfig<Source571, Destination571>();
+
+            config.Compile();
+
+            var source = new Source571 { Id = 1, Inner = new[] { new Source571 { Id = 2, Inner = new[] { new Source571 { Id = 3 } } } } };
+            var result = source.Adapt<Destination571>(config);
+
+            result.Id.ShouldBe(1);
+            result.Inner[0].Id.ShouldBe(2);
+            result.Inner[0].Inner[0].Id.ShouldBe(3);
+        }
+
+        [TestMethod]
+        public void Self_Referencing_Class_Should_Map_To_Target()
+        {
+            var config = new TypeAdapterConfig { RequireExplicitMapping = true };
+            config.NewConfig<Source571, Destination571>();
+
+            var destination = new Destination571 { Id = 10, Next = new Destination571 { Id = 20 } };
+            var next = destination.Next;
+            new Source571 { Id = 1, Next = new Source571 { Id = 2, Next = new Source571 { Id = 3 } } }.Adapt(destination, config);
+
+            destination.Id.ShouldBe(1);
+            destination.Next.ShouldBeSameAs(next);
+            destination.Next.Id.ShouldBe(2);
+            destination.Next.Next.Id.ShouldBe(3);
+        }
+
+        [TestMethod]
+        public void Self_Referencing_Class_With_Fork_Should_Compile()
+        {
+            var config = new TypeAdapterConfig { RequireExplicitMapping = true };
+            config.NewConfig<Source571, Destination571>()
+                .Fork(forked => forked.ForType<Source571, Destination571>().Map(dest => dest.Id, src => src.Id * 10));
+
+            config.Compile();
+
+            var result = new Source571 { Id = 1, Next = new Source571 { Id = 2 } }.Adapt<Destination571>(config);
+
+            result.Id.ShouldBe(10);
+            result.Next.Id.ShouldBe(20);
+        }
+
+        [TestMethod]
+        public void Mutually_Recursive_Classes_Should_Require_Both_Mappings()
+        {
+            var config = new TypeAdapterConfig { RequireExplicitMapping = true };
+            config.NewConfig<ParentPoco571, ParentDto571>();
+            Should.Throw<CompileException>(() => config.Compile());
+
+            config.NewConfig<ChildPoco571, ChildDto571>();
+            config.Compile();
+
+            var parent = new ParentPoco571 { Children = { new ChildPoco571 { Parents = { new ParentPoco571() } } } };
+            var result = parent.Adapt<ParentDto571>(config);
+
+            result.Children[0].Parents.Count.ShouldBe(1);
+        }
 
         #region TestClasses
         
@@ -247,6 +316,40 @@ namespace Mapster.Tests
             public string Name { get; set; }
 
             public IReadOnlyList<ChildDto> Children { get; internal set; }
+        }
+
+        public class Source571
+        {
+            public int Id { get; set; }
+            public Source571 Next { get; set; }
+            public Source571[] Inner { get; set; }
+        }
+
+        public class Destination571
+        {
+            public int Id { get; set; }
+            public Destination571 Next { get; set; }
+            public Destination571[] Inner { get; set; }
+        }
+
+        public class ParentPoco571
+        {
+            public List<ChildPoco571> Children { get; set; } = new();
+        }
+
+        public class ChildPoco571
+        {
+            public List<ParentPoco571> Parents { get; set; } = new();
+        }
+
+        public class ParentDto571
+        {
+            public List<ChildDto571> Children { get; set; }
+        }
+
+        public class ChildDto571
+        {
+            public List<ParentDto571> Parents { get; set; }
         }
         #endregion
 
