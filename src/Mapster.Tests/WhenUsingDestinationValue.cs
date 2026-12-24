@@ -35,6 +35,24 @@ namespace Mapster.Tests
             poco.Strings.ShouldBe(strings);
         }
 
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void MapToTargetUsingDestinationCollection(bool shareCollection)
+        {
+            var sourceItems = new List<int> { 2, 3, 5 };
+            var destinationItems = shareCollection ? sourceItems : new List<int> { 11 };
+            var source = new CollectionSource { Items = sourceItems };
+            var destination = new CollectionDestination(destinationItems);
+
+            var result = source.Adapt(destination, new TypeAdapterConfig());
+
+            result.ShouldBeSameAs(destination);
+            result.Items.ShouldBeSameAs(destinationItems);
+            result.Items.ShouldBe(new[] { 2, 3, 5 });
+            sourceItems.ShouldBe(new[] { 2, 3, 5 });
+        }
+
         /// <summary>
         /// https://github.com/MapsterMapper/Mapster/issues/410
         /// </summary>
@@ -61,6 +79,19 @@ namespace Mapster.Tests
         }
 
         #region TestClasses
+
+        public class CollectionSource
+        {
+            public IEnumerable<int> Items { get; set; }
+        }
+
+        public class CollectionDestination
+        {
+            public CollectionDestination(ICollection<int> items) => Items = items;
+
+            [UseDestinationValue]
+            public ICollection<int> Items { get; }
+        }
 
         public class StudentOriginNoUseDestinationValue
         {
