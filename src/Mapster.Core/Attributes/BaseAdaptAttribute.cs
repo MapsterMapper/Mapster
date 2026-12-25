@@ -53,6 +53,14 @@ namespace Mapster
             get => _boolValues.TryGetValue(nameof(RequireDestinationMemberSource), out var value) && value;
             set => _boolValues[nameof(RequireDestinationMemberSource)] = value;
         }
+        /// <summary>
+        /// Requires every source member to have a corresponding destination member, custom mapping or ignore.
+        /// </summary>
+        public bool RequireSourceMemberDestination
+        {
+            get => _boolValues.TryGetValue(nameof(RequireSourceMemberDestination), out var value) && value;
+            set => _boolValues[nameof(RequireSourceMemberDestination)] = value;
+        }
 
         public bool? GetBooleanSettingValues(string name)
         {

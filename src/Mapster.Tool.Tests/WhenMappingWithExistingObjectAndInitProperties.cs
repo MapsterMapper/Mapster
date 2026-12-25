@@ -7,6 +7,7 @@ namespace Mapster.Tool.Tests;
 /// <summary>
 /// Tests for https://github.com/MapsterMapper/Mapster/issues/536
 /// </summary>
+[Collection(nameof(Generators.GenerateExtensions))]
 public class WhenMappingWithExistingObjectAndInitProperties : TestBase
 {
     [Fact]

@@ -84,6 +84,10 @@ namespace Mapster
         }
 
         public bool RequireDestinationMemberSource { get; set; }
+        /// <summary>
+        /// Requires every source member to have a corresponding destination member, custom mapping or ignore. The default value is false.
+        /// </summary>
+        public bool RequireSourceMemberDestination { get; set; }
         public bool RequireExplicitMapping { get; set; }
         public bool RequireExplicitMappingPrimitive { get; set; }
         public bool AllowImplicitDestinationInheritance { get; set; }

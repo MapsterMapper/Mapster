@@ -166,6 +166,18 @@ namespace Mapster
 
 
 		/// <summary>
+		/// Configures whether every source member is required to have a destination member.
+		/// </summary>
+		/// <param name="value">A boolean value indicating whether a source member destination is required.</param>
+		/// <returns></returns>
+		public AdaptAttributeBuilder RequireSourceMemberDestination(bool value)
+        {
+            this.Attribute.RequireSourceMemberDestination = value;
+            return this;
+        }
+
+
+		/// <summary>
 		/// Configures whether mapping should be performed to constructors.
 		/// </summary>
 		/// <param name="value">A boolean value indicating whether mapping to constructors is enabled.</param>
