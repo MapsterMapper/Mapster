@@ -44,6 +44,7 @@ uid: Mapster.References
 | `new Mapper(config)`                         | Passing config to mapper instance       |  |
 | `src.BuildAdapter(config)`                   | Passing config to builder               |  |
 | `config.RequireDestinationMemberSource`      | Validate all properties are mapped      | [config validation](xref:Mapster.Configuration.ValidationAndCompilation) |
+| `config.RequireSourceMemberDestination`      | Validate all source properties are mapped | [config validation](xref:Mapster.Configuration.ValidationAndCompilation) |
 | `config.RequireExplicitMapping`              | Validate all type pairs are defined     | [config validation](xref:Mapster.Configuration.ValidationAndCompilation) |
 | `config.AllowImplicitDestinationInheritance` | Use config from destination based class | [inheritance](xref:Mapster.Configuration.Inheritance) |
 | `config.AllowImplicitSourceInheritance`      | Use config from source based class      | [inheritance](xref:Mapster.Configuration.Inheritance) |

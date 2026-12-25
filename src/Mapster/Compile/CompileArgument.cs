@@ -17,6 +17,12 @@ namespace Mapster
         public bool UseDestinationValue { get; set; }
         public bool? ConstructorMapping { get; set; }
 
+        /// <summary>
+        /// Source members already used by this mapping. Constructor and setters are resolved separately,
+        /// so names are collected here until RequireSourceMemberDestination can be validated.
+        /// </summary>
+        internal HashSet<string> MappedSourceMembers { get; private set; } = new HashSet<string>(StringComparer.Ordinal);
+
         private HashSet<string>? _srcNames;
         internal HashSet<string> GetSourceNames()
         {
@@ -61,6 +67,7 @@ namespace Mapster
                 Context = this.Context,
                 UseDestinationValue = this.UseDestinationValue,
                 ConstructorMapping = this.ConstructorMapping,
+                MappedSourceMembers = this.MappedSourceMembers,
                 _srcNames = this._srcNames,
                 _destNames = this._destNames,
                 _fetchConstructUsing = this._fetchConstructUsing,

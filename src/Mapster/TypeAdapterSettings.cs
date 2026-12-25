@@ -76,6 +76,14 @@ namespace Mapster
             get => Get(nameof(RequireDestinationMemberSource));
             set => Set(nameof(RequireDestinationMemberSource), value);
         }
+        /// <summary>
+        /// Requires every source member to have a corresponding destination member, custom mapping or ignore. Uses the value from TypeAdapterConfig when null.
+        /// </summary>
+        public bool? RequireSourceMemberDestination
+        {
+            get => Get(nameof(RequireSourceMemberDestination));
+            set => Set(nameof(RequireSourceMemberDestination), value);
+        }
         public int? MaxDepth
         {
             get => (int?) Get<object>(nameof(MaxDepth));

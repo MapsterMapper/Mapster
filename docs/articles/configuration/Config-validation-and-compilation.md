@@ -25,6 +25,23 @@ Forcing all destination properties to have a corresponding source member or expl
 TypeAdapterConfig.GlobalSettings.RequireDestinationMemberSource = true;
 ```
 
+## Checking Source Member
+
+Forcing all source properties to have a corresponding destination member or explicit mapping/ignore:
+
+```csharp
+//Default is "false"
+TypeAdapterConfig.GlobalSettings.RequireSourceMemberDestination = true;
+
+//Or for a specific type pair
+TypeAdapterConfig<Source, Destination>.NewConfig()
+    .RequireSourceMemberDestination(true);
+```
+
+To exclude a source member that is not mapped on purpose, use `Ignore("Name")`, `[AdaptIgnore(MemberSide.Source)]`, or `IgnoreMember((member, side) => ...)`.
+
+A source member counts as mapped when a destination member with the matching name exists, even if that member is read-only or is mapped from something else. Source members read by `Map` and `ConstructUsing` expressions count as mapped. Members read only inside a method of the source or a method that receives the whole source object, in `BeforeMapping`/`AfterMapping`, or passed down by mapping the whole source to a deeper path (`Map(dest => dest.A.B, src => src)`), cannot be detected and must be ignored explicitly. Mappings from a dictionary and mappings with `IgnoreNonMapped` are not checked.
+
 ## Validating Mappings
 
 Both a specific TypeAdapterConfig<Source, Destination> or all current configurations can be validated. In addition, if Explicit Mappings (above) are enabled, it will also include errors for classes that are not registered at all with the mapper.
