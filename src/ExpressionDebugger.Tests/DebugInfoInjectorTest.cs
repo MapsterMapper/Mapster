@@ -76,6 +76,22 @@ public int Main(int a)
         }
 
         [TestMethod]
+        public void TestCoalesce_Conditional()
+        {
+            Expression<Func<bool, string, string, string>> left = (a, b, c) => (a ? b : c) ?? "x";
+            StringAssert.Contains(left.ToScript(), "return (a ? b : c) ?? \"x\";");
+
+            Expression<Func<bool, string, string, string>> right = (a, b, c) => b ?? (a ? c : "x");
+            StringAssert.Contains(right.ToScript(), "return b ?? (a ? c : \"x\");");
+
+            Expression<Func<string, string, string>> chain = (a, b) => a ?? b ?? "x";
+            StringAssert.Contains(chain.ToScript(), "return a ?? b ?? \"x\";");
+
+            var compiled = left.CompileWithDebugInfo(new ExpressionCompilationOptions { ThrowOnFailedCompilation = true });
+            Assert.AreEqual("x", compiled(true, null, "c"));
+        }
+
+        [TestMethod]
         public void TestConditional_Block()
         {
             var exp = Expression.Condition(
