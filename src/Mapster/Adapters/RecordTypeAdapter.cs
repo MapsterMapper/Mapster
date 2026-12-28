@@ -39,6 +39,12 @@ namespace Mapster.Adapters
                 installExpr = base.CreateInstantiationExpression(source, destination, arg);
             else
             {
+                if(arg.DestinationType.IsAbstract)
+                    throw new InvalidOperationException(
+                        $"Type '{arg.DestinationType.Name}' is record and Non-instantiable type (Abstract). \n" +
+                           $"Set up 'Include' to Polymorphic mapping, " +
+                           $"or set up a custom initializer for the type use 'ConstructUsing'");
+
                 var ctor = arg.DestinationType.GetConstructors()
                         .OrderByDescending(it => it.GetParameters().Length).ToArray().FirstOrDefault(); // Will be used public constructor with the maximum number of parameters 
                 var classModel = GetConstructorModel(ctor, false);
