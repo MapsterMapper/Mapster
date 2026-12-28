@@ -35,6 +35,25 @@ namespace Mapster.Tests
             poco.Strings.ShouldBe(strings);
         }
 
+        [TestMethod]
+        public void MapToTargetUsingDestinationCollection()
+        {
+            MapToDestinationCollection(new List<int> { 2, 3, 5 }, new List<int> { 11 });
+        }
+
+        /// <summary>
+        /// https://github.com/MapsterMapper/Mapster/pull/1062
+        /// Not working yet: the shared list is cleared before its items are read.
+        /// </summary>
+        [Ignore]
+        [TestMethod]
+        public void MapToTargetUsingDestinationCollectionSharedWithSource()
+        {
+            var items = new List<int> { 2, 3, 5 };
+
+            MapToDestinationCollection(items, items);
+        }
+
         /// <summary>
         /// https://github.com/MapsterMapper/Mapster/issues/410
         /// </summary>
@@ -60,7 +79,33 @@ namespace Mapster.Tests
             NotUseDestinationValue.Name.ShouldBe("John"); // not modified Name == "John" - origin value
         }
 
+        private static void MapToDestinationCollection(List<int> sourceItems, List<int> destinationItems)
+        {
+            var source = new CollectionSource { Items = sourceItems };
+            var destination = new CollectionDestination(destinationItems);
+
+            var result = source.Adapt(destination, new TypeAdapterConfig());
+
+            result.ShouldBeSameAs(destination);
+            result.Items.ShouldBeSameAs(destinationItems);
+            result.Items.ShouldBe(new[] { 2, 3, 5 });
+            sourceItems.ShouldBe(new[] { 2, 3, 5 });
+        }
+
         #region TestClasses
+
+        public class CollectionSource
+        {
+            public IEnumerable<int> Items { get; set; }
+        }
+
+        public class CollectionDestination
+        {
+            public CollectionDestination(ICollection<int> items) => Items = items;
+
+            [UseDestinationValue]
+            public ICollection<int> Items { get; }
+        }
 
         public class StudentOriginNoUseDestinationValue
         {
