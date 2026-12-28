@@ -40,12 +40,7 @@ namespace Mapster.Tests
         {
             MapToDestinationCollection(new List<int> { 2, 3, 5 }, new List<int> { 11 });
         }
-
-        /// <summary>
-        /// https://github.com/MapsterMapper/Mapster/pull/1062
-        /// Not working yet: the shared list is cleared before its items are read.
-        /// </summary>
-        [Ignore]
+                
         [TestMethod]
         public void MapToTargetUsingDestinationCollectionSharedWithSource()
         {

@@ -148,7 +148,7 @@ namespace Mapster.Adapters
 
             var vars = new List<ParameterExpression>();
             var blocks = new List<Expression>();
-            var label = Expression.Label(arg.DestinationType);
+            var label = arg.ResultLabel;
 
             //var drvdSource = _source as TDerivedSource
             //if (drvdSource != null)
@@ -526,6 +526,7 @@ namespace Mapster.Adapters
                         SourceType = arg.DestinationType,
                         MapType = MapType.MapToTarget,
                         Context = arg.Context,
+                        ResultLabel = arg.ResultLabel,
                     };
 
                     return CreateAdaptExpressionCore(exp, destinationType, argExt, mapping, destination).To(destinationType);

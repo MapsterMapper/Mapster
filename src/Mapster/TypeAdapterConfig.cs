@@ -709,6 +709,7 @@ namespace Mapster
                 MapType = mapType,
                 Context = context,
                 Settings = setting,
+                ResultLabel = Expression.Label(tuple.Destination)
             };
         }
 

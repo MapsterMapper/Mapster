@@ -104,6 +104,12 @@ namespace Mapster.Adapters
             //list.Clear();
             if (arg.UseDestinationValue && arg.MapType == MapType.MapToTarget)
             {
+                // if (source == destination)
+                //    return destination
+                var refEqualGuard = Expression.IfThen(Expression.Equal(source, destination),
+                       Expression.Return(arg.ResultLabel, destination));
+                actions.Add(refEqualGuard);
+
                 var clear = list.Type.GetMethod("Clear", Type.EmptyTypes);
                 actions.Add(Expression.Call(list, clear!));
             }

@@ -17,6 +17,11 @@ namespace Mapster
         public bool UseDestinationValue { get; set; }
         public bool? ConstructorMapping { get; set; }
 
+        //This is a temporary solution,
+        //but much like parameters it should be created at least at the CompileArgument level.
+        public LabelTarget ResultLabel {  get; set; }  
+
+
         private HashSet<string>? _srcNames;
         internal HashSet<string> GetSourceNames()
         {
@@ -64,7 +69,8 @@ namespace Mapster
                 _srcNames = this._srcNames,
                 _destNames = this._destNames,
                 _fetchConstructUsing = this._fetchConstructUsing,
-                _constructUsing = this._constructUsing
+                _constructUsing = this._constructUsing,
+                ResultLabel = this.ResultLabel,
             };
 
             if (mapType != null)
