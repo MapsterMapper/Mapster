@@ -195,6 +195,10 @@ namespace ExpressionDebugger
                 case ExpressionType.ConvertChecked:
                     return StartsWithSign(node);
 
+                //(a ? b : c) ?? d is not a ? b : c ?? d
+                case ExpressionType.Coalesce:
+                    return node.NodeType == ExpressionType.Conditional;
+
                 //wrap to prevent confusion
                 case ExpressionType.Conditional:
                 case ExpressionType.Equal:
