@@ -11,20 +11,28 @@ namespace Mapster.Adapters
 
         protected override bool CanMap(PreCompileArgument arg)
         {
-            if(arg.ExplicitMapping)
+            if (arg.ExplicitMapping)
                 return false;
-            return arg.SourceType.IsNullable() || arg.DestinationType.IsNullable();
+            else if (arg.SourceType.IsNullable() && !arg.DestinationType.IsNullable())
+                return true;
+            else if (!arg.SourceType.IsNullable() && arg.DestinationType.IsNullable())
+                return true;
+            else
+                return false;
         }
         protected override bool CanInline(Expression source, Expression? destination, CompileArgument arg)
         {
             return true;
         }
 
-        protected override Expression? CreateInlineExpression(Expression source, CompileArgument arg, bool IsRequiredOnly = false)
+        protected override Expression? CreateInlineExpression(Expression source, CompileArgument arg)
         {
             var _source = source.Type.IsNullable() 
                 ? Expression.Convert(source, source.Type.GetGenericArguments()[0]) 
                 : source;
+
+            //var destType = arg.DestinationType.GetNotNullableTypeDefenition();
+            //var customArg = arg.Context.Config.GetCompileArgument(_source.Type, destType, arg.MapType, arg.Context);
 
             Expression adapt = CreateAdaptExpression(_source, arg.DestinationType.GetNotNullableTypeDefenition(),arg);
                        

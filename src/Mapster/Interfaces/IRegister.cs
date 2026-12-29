@@ -1,4 +1,6 @@
-﻿namespace Mapster
+﻿using Mapster.TypeAdapterConfigs.Builders;
+
+namespace Mapster
 {
     /// <summary>
     /// Implement to allow mappings to be found when scanning assemblies.
@@ -7,6 +9,11 @@
     /// </summary>
     public interface IRegister
     {
-        void Register(TypeAdapterConfig config);
+        void Register(ITypeAdapterConfigSettingsProducer config);
+    }
+
+    public interface IRegisterBuilder
+    {
+        void Register(TypeAdapterConfigInitBuilder builder);
     }
 }

@@ -35,7 +35,7 @@ namespace Mapster.Benchmark.Benchmarks
 
             AddJob(Job.ShortRun
                 .WithLaunchCount(1)
-                .WithWarmupCount(2)
+                .WithWarmupCount(10)
                 .WithIterationCount(10)
             );
 

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 
@@ -8,23 +9,33 @@ namespace Mapster.Models
     public class FieldModel : IMemberModelEx
     {
         private readonly FieldInfo _fieldInfo;
-        private readonly AttributeMetadataCache? _attributeMetadata;
+        //private readonly AttributeMetadataCache? _attributeMetadata;
+        private readonly IReadOnlyCollection<CustomAttributeData> _customAttributeData;
+
         public FieldModel(FieldInfo fieldInfo)
         {
             _fieldInfo = fieldInfo;
-        }
 
-        internal FieldModel(FieldInfo fieldInfo, AttributeMetadataCache? attributeMetadata)
-            : this(fieldInfo)
-        {
-            _attributeMetadata = attributeMetadata;
+            IsBackField = fieldInfo.IsAutoBackingField();
+
+            _customAttributeData = _fieldInfo.GetCustomAttributesData().ToArray();
+
+            IsRequired =
+                _customAttributeData.Count == 0
+                    ? false
+                    : _customAttributeData.Any(y => y.GetType().FullName == "System.Runtime.CompilerServices.RequiredMemberAttribute");
         }
+               
 
         public Type Type => _fieldInfo.FieldType;
         public string Name => _fieldInfo.Name;
         public object Info => _fieldInfo;
         public AccessModifier SetterModifier => _fieldInfo.IsInitOnly ? AccessModifier.None : _fieldInfo.GetAccessModifier();
         public AccessModifier AccessModifier => _fieldInfo.GetAccessModifier();
+
+        public bool IsBackField { get; private set; }
+        public bool IsRequired  { get; private set; }
+        public bool IsParameter => false;
 
         public Expression GetExpression(Expression source)
         {
@@ -40,7 +51,7 @@ namespace Mapster.Models
         }
         public IEnumerable<CustomAttributeData> GetCustomAttributesData()
         {
-            return _attributeMetadata?.Get(_fieldInfo) ?? _fieldInfo.GetCustomAttributesData();
+            return _customAttributeData;
         }
     }
 }

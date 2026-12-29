@@ -9,14 +9,18 @@ namespace Mapster.Tests
         [TestInitialize]
         public void Setup()
         {
-            TypeAdapterConfig.GlobalSettings.Clear();
+            MapsterGlobalConfig.GlobalSettings.Clear();
         }
 
         [TestMethod]
         public void MapToConstructor_Auto()
         {
-            TypeAdapterConfig<Poco, Dto>.NewConfig()
-                .MapToConstructor(true);
+            var config = new TypeAdapterConfig();
+
+            config.NewConfig<Poco, Dto>()
+                .MapToConstructor(true)
+                .Ignore("age")
+                .RequireDestinationMemberSource(Mapster.Enums.DestinationMemebers.ConstrutorMembers);
 
             var poco = new Poco { Id = "A", Name = "Test", Prop = "Prop" };
             var dto = poco.Adapt<Dto>();

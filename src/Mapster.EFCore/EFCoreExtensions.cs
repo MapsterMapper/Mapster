@@ -11,22 +11,26 @@ namespace Mapster.EFCore
     public static class EFCoreExtensions
     {
         public static IQueryable<TDestination> EFCoreProjectToType<TDestination>(this IQueryable source, 
-            TypeAdapterConfig? config = null, ProjectToTypeAutoMapping autoMapConfig = ProjectToTypeAutoMapping.WithoutCollections)
+            ITypeAdapterConfig? config = null, ProjectToTypeAutoMapping autoMapConfig = ProjectToTypeAutoMapping.WithoutCollections)
         {
             var allInclude = new IncludeVisitor();
             allInclude.Visit(source.Expression);
 
             if (config == null)
             {
-                config = TypeAdapterConfig.GlobalSettings
-                .Clone()
-                .ForType(source.ElementType, typeof(TDestination))
-                .Config;
+                config = MapsterGlobalConfig.GlobalSettings.Clone();
+                config.ForType(source.ElementType, typeof(TDestination));
+               // .Config;
 
                 var mapTuple = new TypeTuple(source.ElementType, typeof(TDestination));
 
                 TypeAdapterRule rule;
-                config.RuleMap.TryGetValue(mapTuple, out rule);
+
+                var snapshot = config.GetSnapshot;
+
+                var ruleMap = snapshot.RuleMap;
+
+                ruleMap.TryGetValue(mapTuple, out rule);
 
                 if(rule != null)
                 {
@@ -47,9 +51,9 @@ namespace Mapster.EFCore
             }
             else
             {
-                config = config.Clone()
-                    .ForType(source.ElementType, typeof(TDestination))
-                    .Config;
+                config = config.Clone();
+                config.ForType(source.ElementType, typeof(TDestination));
+                   // .Config;
             }
             
             return source.ProjectToType<TDestination>(config);

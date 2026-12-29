@@ -1,5 +1,6 @@
 ﻿using Mapster.Adapters;
 using Mapster.Models;
+using Mapster.TypeAdapterSetters;
 using Mapster.Utils;
 using System;
 using System.Linq;
@@ -9,29 +10,36 @@ using System.Reflection;
 namespace Mapster
 {
     [AdaptWith(AdaptDirectives.DestinationAsRecord)]
-    public class TypeAdapterSetter
+    public class TypeAdapterSetter : DestinationTypeOnlySetter
     {
-        protected const string SourceParameterName = "source";
-        protected const string ResultParameterName = "result";
-        protected const string DestinationParameterName = "destination";
+        //protected const string SourceParameterName = "source";
+        //protected const string ResultParameterName = "result";
+        //protected const string DestinationParameterName = "destination";
 
-        public readonly TypeAdapterSettings Settings;
-        public readonly TypeAdapterConfig Config;
-        public TypeAdapterSetter(TypeAdapterSettings settings, TypeAdapterConfig config)
+        public new ISourceToDestinationTypeAdapterSettings Settings => OriginSettings;
+       // public readonly TypeAdapterConfig Config;
+        public TypeAdapterSetter(TypeAdapterSettings OriginSettings, ITypeAdapterConfigRuleProducer config): base(OriginSettings,config)
         {
-            Settings = settings;
-            Config = config;
+           
         }
     }
     public static class TypeAdapterSetterExtensions
     {
-        internal static void CheckCompiled<TSetter>(this TSetter setter) where TSetter : TypeAdapterSetter
+        internal static void CheckCompiled<TSetter>(this TSetter setter) where TSetter : DefaultOnlySetter
         {
             if (setter.Settings.Compiled)
                 throw new InvalidOperationException("TypeAdapter.Adapt was already called, please clone or create new TypeAdapterConfig.");
         }
 
-        public static TSetter AddDestinationTransform<TSetter, TDestinationMember>(this TSetter setter, Expression<Func<TDestinationMember, TDestinationMember>> transform) where TSetter : TypeAdapterSetter
+        public static TSetter IsLegasyIgnoreParameterNameMatching<TSetter>(this TSetter setter, bool value) where TSetter : DefaultOnlySetter
+        {
+            setter.CheckCompiled();
+
+            setter.Settings.IsLegasyIgnoreParameterNameMatching = value;
+            return setter;
+        }
+
+        public static TSetter AddDestinationTransform<TSetter, TDestinationMember>(this TSetter setter, Expression<Func<TDestinationMember, TDestinationMember>> transform) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -43,7 +51,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter AddDestinationTransform<TSetter>(this TSetter setter, DestinationTransform transform) where TSetter : TypeAdapterSetter
+        public static TSetter AddDestinationTransform<TSetter>(this TSetter setter, DestinationTransform transform) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -51,7 +59,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter Ignore<TSetter>(this TSetter setter, params string[] names) where TSetter : TypeAdapterSetter
+        public static TSetter Ignore<TSetter>(this TSetter setter, params string[] names) where TSetter : DestinationTypeOnlySetter
         {
             setter.CheckCompiled();
 
@@ -62,7 +70,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter IgnoreAttribute<TSetter>(this TSetter setter, params Type[] types) where TSetter : TypeAdapterSetter
+        public static TSetter IgnoreAttribute<TSetter>(this TSetter setter, params Type[] types) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -73,7 +81,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter IgnoredClear<TSetter>(this TSetter setter) where TSetter : TypeAdapterSetter
+        public static TSetter IgnoredClear<TSetter>(this TSetter setter) where TSetter : DestinationTypeOnlySetter
         {
             setter.CheckCompiled();
             setter.Settings.Ignore.Clear();
@@ -81,7 +89,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter IgnoredRemove<TSetter>(this TSetter setter, params string[] names) where TSetter : TypeAdapterSetter
+        public static TSetter IgnoredRemove<TSetter>(this TSetter setter, params string[] names) where TSetter : DestinationTypeOnlySetter
         {
             setter.CheckCompiled();
 
@@ -92,7 +100,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter IncludeAttribute<TSetter>(this TSetter setter, params Type[] types) where TSetter : TypeAdapterSetter
+        public static TSetter IncludeAttribute<TSetter>(this TSetter setter, params Type[] types) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -103,7 +111,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter IgnoreMember<TSetter>(this TSetter setter, Func<IMemberModel, MemberSide, bool> predicate) where TSetter : TypeAdapterSetter
+        public static TSetter IgnoreMember<TSetter>(this TSetter setter, Func<IMemberModel, MemberSide, bool> predicate) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -111,7 +119,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter IncludeMember<TSetter>(this TSetter setter, Func<IMemberModel, MemberSide, bool> predicate) where TSetter : TypeAdapterSetter
+        public static TSetter IncludeMember<TSetter>(this TSetter setter, Func<IMemberModel, MemberSide, bool> predicate) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -119,7 +127,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter ShallowCopyForSameType<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        public static TSetter ShallowCopyForSameType<TSetter>(this TSetter setter, bool value) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -127,7 +135,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter DirectAssignmentForSameType<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        public static TSetter DirectAssignmentForSameType<TSetter>(this TSetter setter, bool value) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -135,7 +143,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter EnumMappingStrategy<TSetter>(this TSetter setter, EnumMappingStrategy strategy) where TSetter : TypeAdapterSetter
+        public static TSetter EnumMappingStrategy<TSetter>(this TSetter setter, EnumMappingStrategy strategy) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -143,7 +151,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter IgnoreNullValues<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        public static TSetter IgnoreNullValues<TSetter>(this TSetter setter, bool value) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -151,7 +159,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter PreserveReference<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        public static TSetter PreserveReference<TSetter>(this TSetter setter, bool value) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -159,7 +167,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter NameMatchingStrategy<TSetter>(this TSetter setter, NameMatchingStrategy value) where TSetter : TypeAdapterSetter
+        public static TSetter NameMatchingStrategy<TSetter>(this TSetter setter, NameMatchingStrategy value) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -202,7 +210,7 @@ namespace Mapster
         }
 
         public static TSetter Map<TSetter>(
-            this TSetter setter, string destinationMemberName, string sourceMemberName) where TSetter : TypeAdapterSetter
+            this TSetter setter, string destinationMemberName, string sourceMemberName) where TSetter : DestinationTypeOnlySetter
         {
             setter.CheckCompiled();
 
@@ -216,7 +224,15 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter EnableNonPublicMembers<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        public static TSetter EnableNonPublicConstructors<TSetter>(this TSetter setter, bool value) where TSetter : DefaultOnlySetter
+        {
+            setter.CheckCompiled();
+
+            setter.Settings.EnableNonPublicConstructors = value;
+            return setter;
+        }
+
+        public static TSetter EnableNonPublicMembers<TSetter>(this TSetter setter, bool value) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -224,7 +240,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter IgnoreNonMapped<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        public static TSetter IgnoreNonMapped<TSetter>(this TSetter setter, bool value) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -232,7 +248,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter AvoidInlineMapping<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        public static TSetter AvoidInlineMapping<TSetter>(this TSetter setter, bool value) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -240,7 +256,15 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter RequireDestinationMemberSource<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        public static TSetter RequireDestinationMemberSource<TSetter>(this TSetter setter, bool value) where TSetter : DefaultOnlySetter
+        {
+            setter.CheckCompiled();
+
+            setter.Settings.RequireDestinationMemberSource = value ? Enums.DestinationMemebers.AllMembers : Enums.DestinationMemebers.None;
+            return setter;
+        }
+
+        public static TSetter RequireDestinationMemberSource<TSetter>(this TSetter setter, Enums.DestinationMemebers value) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -248,7 +272,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter GetMemberName<TSetter>(this TSetter setter, Func<IMemberModel, string?> func) where TSetter : TypeAdapterSetter
+        public static TSetter GetMemberName<TSetter>(this TSetter setter, Func<IMemberModel, string?> func) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -256,7 +280,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter GetMemberName<TSetter>(this TSetter setter, Func<IMemberModel, MemberSide, string?> func) where TSetter : TypeAdapterSetter
+        public static TSetter GetMemberName<TSetter>(this TSetter setter, Func<IMemberModel, MemberSide, string?> func) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -264,7 +288,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter MapToConstructor<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        public static TSetter MapToConstructor<TSetter>(this TSetter setter, bool value) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -272,7 +296,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter MaxDepth<TSetter>(this TSetter setter, int? value) where TSetter : TypeAdapterSetter
+        public static TSetter MaxDepth<TSetter>(this TSetter setter, int? value) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -280,7 +304,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter Unflattening<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        public static TSetter Unflattening<TSetter>(this TSetter setter, bool value) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -288,7 +312,7 @@ namespace Mapster
             return setter;
         }
 
-        public static TSetter UseDestinationValue<TSetter>(this TSetter setter, Func<IMemberModel, bool> func) where TSetter : TypeAdapterSetter
+        public static TSetter UseDestinationValue<TSetter>(this TSetter setter, Func<IMemberModel, bool> func) where TSetter : DefaultOnlySetter
         {
             setter.CheckCompiled();
 
@@ -318,14 +342,14 @@ namespace Mapster
                 if (!baseDestinationType.GetTypeInfo().IsAssignableFrom(destType.GetTypeInfo()))
                     throw new InvalidCastException("In order to use inherits, TDestination must be inherited from TBaseDestination.");
             }
-        
-            setter.Config.Rules.LockAdd(new TypeAdapterRule
-            {
-                Priority = arg =>
-                    arg.SourceType == sourceType &&
-                    arg.DestinationType == destType ? (int?)100 : null,
-                Settings = setter.Settings
-            });
+
+            setter.Config.AddRule(
+                new ReadOnlyTypeAdapterRule(
+                        (arg =>
+                        arg.SourceType == sourceType &&
+                        arg.DestinationType == destType ? (int?)100 : null)
+                    )
+                );
 
             setter.Settings.Includes.Add(new TypeTuple(sourceType, destType));
 
@@ -355,10 +379,13 @@ namespace Mapster
                     throw new InvalidCastException("In order to use inherits, TDestination must be inherited from TBaseDestination.");
             }
 
-            if (setter.Config.RuleMap.TryGetValue(new TypeTuple(baseSourceType, baseDestinationType), out var rule))
-            {
-                setter.Settings.Apply(rule.Settings);
-            }
+            ////if (setter.Config.RuleMap.TryGetValue(new TypeTuple(baseSourceType, baseDestinationType), out var rule))
+            //{
+            //    setter.Settings.Apply(rule.Settings);
+            //}
+
+            setter.Settings.Inherits.Add(new TypeTuple(baseSourceType, baseDestinationType));
+
             return setter;
         }
 
@@ -394,11 +421,19 @@ namespace Mapster
                 setter.RequireDestinationMemberSource(attr.RequireDestinationMemberSource);
             return setter;
         }
+
+        public static TSetter IsFinalized<TSetter>(this TSetter setter) where TSetter : DefaultOnlySetter
+        {
+            setter.CheckCompiled();
+
+            setter.Settings.IsReadOnly = true;
+            return setter;
+        }
     }
 
-    public class TypeAdapterSetter<TDestination> : TypeAdapterSetter
+    public class TypeAdapterSetter<TDestination> : DestinationTypeOnlySetter
     {
-        internal TypeAdapterSetter(TypeAdapterSettings settings, TypeAdapterConfig parentConfig)
+        internal TypeAdapterSetter(TypeAdapterSettings settings, ITypeAdapterConfigRuleProducer parentConfig)
             : base(settings, parentConfig)
         { }
 
@@ -413,16 +448,25 @@ namespace Mapster
             return this;
         }
 
+        public TypeAdapterSetter<TDestination> DefaultValue(Expression<Func<TDestination, TDestination>> defaultValue)
+        {
+            this.CheckCompiled();
+
+            Settings.CustomDefaultValue = defaultValue.Body;
+
+            return this;
+        }
+
         public TypeAdapterSetter<TDestination> Map<TDestinationMember, TSourceMember>(
             Expression<Func<TDestination, TDestinationMember>> member,
             Expression<Func<TSourceMember>> source)
         {
             this.CheckCompiled();
 
-            var invoker = Expression.Lambda(source.Body, Expression.Parameter(typeof (object)));
+            var invoker = Expression.Lambda(source.Body, Expression.Parameter(typeof(object)));
             if (member.IsIdentity())
             {
-                Settings.ExtraSources.Add(invoker);
+                Settings.ExtraSources.Add((ResolverSourceInput)invoker);
                 return this;
             }
 
@@ -443,7 +487,7 @@ namespace Mapster
 
             if (destinationMember.IsIdentity())
             {
-                Settings.ExtraSources.Add(sourceMemberName);
+                Settings.ExtraSources.Add((ResolverSourceInput)sourceMemberName);
                 return this;
             }
 
@@ -531,7 +575,7 @@ namespace Mapster
         {
             this.CheckCompiled();
 
-            var lambda = Expression.Lambda(action.Body, 
+            var lambda = Expression.Lambda(action.Body,
                 Expression.Parameter(typeof(object), SourceParameterName),
                 action.Parameters[0]);
             Settings.AfterMappingFactories.Add(arg => lambda);
@@ -548,21 +592,14 @@ namespace Mapster
 
             return this;
         }
-
-        public TypeAdapterSetter UseDestinationValue(string destinationMemberName)
-        {
-            this.CheckCompiled();
-            Settings.UseDestinationMembers.Add(destinationMemberName);
-
-            return this;
-        }
-
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S4136:Method overloads should be grouped together", Justification = "<Pending>")]
     public class TypeAdapterSetter<TSource, TDestination> : TypeAdapterSetter<TDestination>
     {
-        internal TypeAdapterSetter(TypeAdapterSettings settings, TypeAdapterConfig parentConfig)
+        public new ISourceToDestinationTypeAdapterSettings Settings => OriginSettings;
+
+        internal TypeAdapterSetter(TypeAdapterSettings settings, ITypeAdapterConfigRuleProducer parentConfig)
             : base(settings, parentConfig)
         { }
 
@@ -628,6 +665,81 @@ namespace Mapster
         }
 
         #endregion
+                
+        public TypeAdapterSetter<TSource, TDestination> MapUsing<TDestinationMember, TSourceMember>(
+            Expression<Func<TDestination, TDestinationMember>> member,
+            Expression<Func<TSource, TSourceMember>> source,
+            Action<OverrideTypesSetter<TSourceMember, TDestinationMember>>? configAction = null)
+        {
+            this.CheckCompiled();
+
+            var invoker = Expression.Lambda(source.Body, Expression.Parameter(typeof(TSource)));
+            ISourceToDestinationTypeAdapterSettings? overrideSettings = null;
+
+            if (configAction != null)
+            {
+                var Tempsetter = new OverrideTypesSetter<TSourceMember, TDestinationMember>(this.Config);
+                configAction(Tempsetter);
+
+                overrideSettings = Tempsetter.Settings;
+            }
+
+            if (member.IsIdentity())
+            {
+                Settings.ExtraSources.Add(new ResolverSourceInput(invoker, (OverrideTypesSettings?)overrideSettings));
+                return this;
+            }
+
+            Settings.Resolvers.Add(new InvokerModel
+            {
+                DestinationMemberName = member.GetMemberPath()!,
+                Invoker = invoker,
+                Condition = null,
+                OvverideSettings = overrideSettings
+            });
+            return this;
+        }
+
+        public TypeAdapterSetter<TSource, TDestination> ReMap<TDestinationMember, TSourceMember>(
+            Expression<Func<TDestination, TDestinationMember>> member,
+            Expression<Func<TSource, TSourceMember>> source,
+            bool SkipDestinationTransforms = false)
+        {
+            this.CheckCompiled();
+
+            
+
+            var invoker = Expression.Lambda(source.Body, Expression.Parameter(typeof(TSource)));
+            ISourceToDestinationTypeAdapterSettings? overrideSettings = null;
+                        
+            var Tempsetter = new OverrideTypesSetter<TSourceMember, TDestinationMember>(this.Config);
+            overrideSettings = Tempsetter.Settings;
+                            
+
+            if (SkipDestinationTransforms)
+                Tempsetter.SkipDestinationTransforms();
+
+            if (member.IsIdentity())
+            {
+                Tempsetter._Settings.ReMapExtraSource = true;
+
+                Settings.ExtraSources.Add(new ResolverSourceInput(invoker, (OverrideTypesSettings?)overrideSettings, true));
+                return this;
+            }
+
+            this.Settings.ReMapDestinationMembers.Add(member.GetMemberPath()!);
+
+            Settings.Resolvers.Add(new InvokerModel
+            {
+                DestinationMemberName = member.GetMemberPath()!,
+                Invoker = invoker,
+                Condition = null,
+                OvverideSettings = overrideSettings
+            });
+            return this;
+        }
+
+
 
         public TypeAdapterSetter<TSource, TDestination> IgnoreIf(
             Expression<Func<TSource, TDestination, bool>> condition,
@@ -665,7 +777,7 @@ namespace Mapster
             var sourceName = source.GetMemberPath(noError: true);
             if (member.IsIdentity())
             {
-                Settings.ExtraSources.Add((object?)sourceName ?? source);
+                Settings.ExtraSources.Add(new ResolverSourceInput(source));
                 return this;
             }
 
@@ -931,18 +1043,81 @@ namespace Mapster
             where TDerivedSource: class, TSource
             where TDerivedDestination: class, TDestination
         {
-            return this.Include(typeof(TDerivedSource), typeof(TDerivedDestination));
+            this.CheckCompiled();
+
+            Type baseSourceType = Settings.SourceType ?? typeof(void);
+            Type baseDestinationType = Settings.DestinationType ?? typeof(void);
+
+            var sourceType = typeof(TDerivedSource);
+            var destType = typeof(TDerivedDestination);
+
+            if (baseSourceType.IsOpenGenericType() && baseDestinationType.IsOpenGenericType())
+            {
+                if (!sourceType.IsAssignableToGenericType(baseSourceType))
+                    throw new InvalidCastException("In order to use inherits, TSource must be inherited from TBaseSource.");
+                if (!destType.IsAssignableToGenericType(baseDestinationType))
+                    throw new InvalidCastException("In order to use inherits, TDestination must be inherited from TBaseDestination.");
+            }
+            else
+            {
+                if (!baseSourceType.GetTypeInfo().IsAssignableFrom(sourceType.GetTypeInfo()))
+                    throw new InvalidCastException("In order to use inherits, TSource must be inherited from TBaseSource.");
+
+                if (!baseDestinationType.GetTypeInfo().IsAssignableFrom(destType.GetTypeInfo()))
+                    throw new InvalidCastException("In order to use inherits, TDestination must be inherited from TBaseDestination.");
+            }
+
+            //Config.AddRule(new ReadOnlyTypeAdapterRule
+            //(
+            //    (arg =>
+            //    arg.SourceType == sourceType &&
+            //    arg.DestinationType == destType ? (int?)100 : null)
+            //));
+
+            Settings.Includes.Add(new TypeTuple(sourceType, destType));
+
+            return this;
         }
 
         public TypeAdapterSetter<TSource, TDestination> Inherits<TBaseSource, TBaseDestination>()
         {
             this.CheckCompiled();
 
-            return this.Inherits(typeof(TBaseSource), typeof(TBaseDestination));
+           // return this.Inherits(typeof(TBaseSource), typeof(TBaseDestination));
 
+            Type derivedSourceType = Settings.SourceType ?? typeof(void);
+            Type derivedDestinationType = Settings.DestinationType ?? typeof(void);
+
+            var baseSourceType = typeof(TBaseSource);
+            var baseDestinationType = typeof(TBaseDestination);
+
+            if (baseSourceType.IsOpenGenericType() && baseDestinationType.IsOpenGenericType())
+            {
+                if (!derivedSourceType.IsAssignableToGenericType(baseSourceType))
+                    throw new InvalidCastException("In order to use inherits, TSource must be inherited from TBaseSource.");
+                if (!derivedDestinationType.IsAssignableToGenericType(baseDestinationType))
+                    throw new InvalidCastException("In order to use inherits, TDestination must be inherited from TBaseDestination.");
+            }
+            else
+            {
+                if (!baseSourceType.GetTypeInfo().IsAssignableFrom(derivedSourceType.GetTypeInfo()))
+                    throw new InvalidCastException("In order to use inherits, TSource must be inherited from TBaseSource.");
+
+                if (!baseDestinationType.GetTypeInfo().IsAssignableFrom(derivedDestinationType.GetTypeInfo()))
+                    throw new InvalidCastException("In order to use inherits, TDestination must be inherited from TBaseDestination.");
+            }
+
+            Settings.Inherits.Add(TypeTuple.Create<TBaseSource, TBaseDestination>());
+
+            //if (Config.RuleMap.TryGetValue(new TypeTuple(baseSourceType, baseDestinationType), out var rule))
+            //{
+            //    Settings.Apply(rule.Settings);
+            //}
+
+            return this;
         }
 
-        public TypeAdapterSetter<TSource, TDestination> Fork(Action<TypeAdapterConfig> action)
+        public TypeAdapterSetter<TSource, TDestination> Fork(Action<ITypeAdapterConfig> action)
         {
             this.CheckCompiled();
 
@@ -965,12 +1140,12 @@ namespace Mapster
 
         public void Compile()
         {
-            Config.Compile(typeof(TSource), typeof(TDestination));
+            Config.CompileToSettingsSetters(typeof(TSource), typeof(TDestination));
         }
 
         public void CompileProjection()
         {
-            Config.CompileProjection(typeof(TSource), typeof(TDestination));
+            Config.CompileProjectionToSettingsSetters(typeof(TSource), typeof(TDestination));
         }
     }
 
@@ -979,10 +1154,10 @@ namespace Mapster
         public TypeAdapterSetter<TSource, TDestination> SourceToDestinationSetter { get; }
         public TypeAdapterSetter<TDestination, TSource> DestinationToSourceSetter { get; }
 
-        public TwoWaysTypeAdapterSetter(TypeAdapterConfig config)
+        public TwoWaysTypeAdapterSetter(ITypeAdapterConfigRuleProducer config)
         {
-            SourceToDestinationSetter = config.ForType<TSource, TDestination>();
-            DestinationToSourceSetter = config.ForType<TDestination, TSource>();
+            SourceToDestinationSetter = config.TwoWaysForType<TSource, TDestination>();
+            DestinationToSourceSetter = config.TwoWaysForType<TDestination, TSource>();
 
             DestinationToSourceSetter.Unflattening(true);
             DestinationToSourceSetter.Settings.SkipDestinationMemberCheck = true;
@@ -1190,7 +1365,7 @@ namespace Mapster
             return this;
         }
 
-        public TwoWaysTypeAdapterSetter<TSource, TDestination> Fork(Action<TypeAdapterConfig> action)
+        public TwoWaysTypeAdapterSetter<TSource, TDestination> Fork(Action<ITypeAdapterConfig> action)
         {
             SourceToDestinationSetter.Fork(action);
             DestinationToSourceSetter.Fork(action);

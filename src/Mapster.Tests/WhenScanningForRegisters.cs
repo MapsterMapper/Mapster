@@ -18,7 +18,7 @@ namespace Mapster.Tests
             IList<IRegister> registers = config.Scan(Assembly.GetExecutingAssembly());
             registers.Count.ShouldBe(2);
 
-            var typeTuples = config.RuleMap.Keys.ToList();
+            var typeTuples = config.MappingCache.GetRuleMap.Keys.ToList();
 
             typeTuples.Any(x => x.Equals(new TypeTuple(typeof (Customer), typeof (CustomerDTO)))).ShouldBeTrue();
             typeTuples.Any(x => x.Equals(new TypeTuple(typeof (Product), typeof (ProductDTO)))).ShouldBeTrue();
@@ -29,7 +29,7 @@ namespace Mapster.Tests
 
         public class TestRegister : IRegister
         {
-            public void Register(TypeAdapterConfig config)
+            public void Register(ITypeAdapterConfigSettingsProducer config)
             {
                 config.NewConfig<Customer, CustomerDTO>();
                 config.NewConfig<Product, ProductDTO>();
@@ -41,7 +41,7 @@ namespace Mapster.Tests
 
         public class TestRegister2 : IRegister
         {
-            public void Register(TypeAdapterConfig config)
+            public void Register(ITypeAdapterConfigSettingsProducer config)
             {
                 config.ForType<Person, PersonDTO>();
             }

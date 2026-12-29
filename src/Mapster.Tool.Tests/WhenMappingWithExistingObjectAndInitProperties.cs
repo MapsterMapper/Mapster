@@ -12,7 +12,7 @@ public class WhenMappingWithExistingObjectAndInitProperties : TestBase
     [Fact]
     public void MapWithReflection()
     {
-        TypeAdapterConfig.GlobalSettings
+        MapsterGlobalConfig.GlobalSettings
             .Scan(Assembly.GetExecutingAssembly());
         
         var userMapper = GetMappingInterface<IUserMapper>();
@@ -78,7 +78,7 @@ public class UserCodeGenConfig : ICodeGenerationRegister
 
 public class UserMappingRegister : IRegister
 {
-    public void Register(TypeAdapterConfig config)
+    public void Register(ITypeAdapterConfigSettingsProducer config)
     {
         config.NewConfig<_User, _UserDto>()
             .MapToConstructor(true)

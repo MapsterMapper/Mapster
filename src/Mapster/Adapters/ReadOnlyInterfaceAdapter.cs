@@ -25,7 +25,7 @@ namespace Mapster.Adapters
         protected override Expression CreateInstantiationExpression(Expression source, Expression? destination, CompileArgument arg)
         {
             var destintionType = arg.DestinationType;
-            var props = destintionType.GetFieldsAndProperties().ToList();
+            var props = destintionType.GetFieldsAndProperties(arg).ToList();
 
             //interface with readonly props
             if (props.Any(p => p.SetterModifier != AccessModifier.Public))
@@ -37,9 +37,9 @@ namespace Mapster.Adapters
                 if (destType == null)
                     return base.CreateInstantiationExpression(source, destination, arg);
                 var ctor = destType.GetConstructors()[0];
-                var classModel = GetConstructorModel(ctor, false);
-                var classConverter = CreateClassConverter(source, classModel, arg, ctorMapping:true);
-                return CreateInstantiationExpression(source, classConverter, arg, destination);
+                //var classModel = GetConstructorModel(ctor);
+                var classConverter = CreateSourceToDestinationConstructorConveter(source, ctor, arg);
+                return CreateInstantiationExpression(source, classConverter, arg);
             }
             else
                 return base.CreateInstantiationExpression(source,destination, arg);
