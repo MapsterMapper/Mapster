@@ -23,6 +23,9 @@ namespace Mapster.JsonNet
             if (arg.SourceType == arg.DestinationType)
                 return source;
 
+            var obj = Expression.Convert(source, typeof(object));
+            Expression convert;
+
             //from json
             if (typeof(JToken).IsAssignableFrom(arg.SourceType))
             {
@@ -32,18 +35,25 @@ namespace Mapster.JsonNet
                                       method.IsGenericMethod &&
                                       method.GetParameters().Length == 0
                                 select method).First().MakeGenericMethod(arg.DestinationType);
-                return Expression.Call(source, toObject);
+                convert = Expression.Call(source, toObject);
             }
 
             else //to json
             {
                 //JToken.FromObject(source);
                 var fromObject = typeof(JToken).GetMethod(nameof(JToken.FromObject), new[] {typeof(object)});
-                Expression exp = Expression.Call(fromObject, source);
+                convert = Expression.Call(fromObject, obj);
                 if (arg.DestinationType != typeof(JToken))
-                    exp = Expression.Convert(exp, arg.DestinationType);
-                return exp;
+                    convert = Expression.Convert(convert, arg.DestinationType);
             }
+
+            //a value type that is not nullable is never null
+            if (arg.SourceType.IsValueType && System.Nullable.GetUnderlyingType(arg.SourceType) == null)
+                return convert;
+
+            //source == null ? default(TDestination) : convert(source)
+            var compareNull = Expression.Equal(obj, Expression.Constant(null));
+            return Expression.Condition(compareNull, Expression.Default(arg.DestinationType), convert);
         }
 
         protected override Expression CreateBlockExpression(Expression source, Expression destination, CompileArgument arg)
