@@ -55,44 +55,28 @@ namespace Mapster.JsonNet.Tests
             var result = json.Adapt<Mock>(_config);
             result.foo.ShouldBe("bar");
         }
-
-        /// <summary>
-        /// Not working yet: see #1069.
-        /// </summary>
-        [Ignore]
+               
         [TestMethod]
         public void NullMemberToJson()
         {
             var result = new ObjectHolder().Adapt<JsonHolder>(_config);
             result.Data.ShouldBeNull();
         }
-
-        /// <summary>
-        /// Not working yet: see #1069.
-        /// </summary>
-        [Ignore]
+                
         [TestMethod]
         public void NullJsonMemberToObject()
         {
             var result = new JsonHolder().Adapt<ObjectHolder>(_config);
             result.Data.ShouldBeNull();
         }
-
-        /// <summary>
-        /// Not working yet: see #1069.
-        /// </summary>
-        [Ignore]
+               
         [TestMethod]
         public void NullJsonMemberToValueType()
         {
             var result = new JTokenHolder().Adapt<ValueHolder>(_config);
             result.Data.ShouldBe(0);
         }
-
-        /// <summary>
-        /// Not working yet: see #1069.
-        /// </summary>
-        [Ignore]
+               
         [TestMethod]
         public void ValueTypeMemberToJson()
         {
