@@ -208,7 +208,11 @@ namespace ExpressionDebugger
                 case ExpressionType.UnaryPlus:
                     return true;
 
-                //1-(1-1) != 1-1-1
+                //1-(1-1) != 1-1-1, 5*(30/12) != 5*30/12, 1+(2+"a") != 1+2+"a"
+                case ExpressionType.Add:
+                case ExpressionType.AddChecked:
+                case ExpressionType.Multiply:
+                case ExpressionType.MultiplyChecked:
                 case ExpressionType.Divide:
                 case ExpressionType.Modulo:
                 case ExpressionType.LeftShift:
