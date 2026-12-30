@@ -2,11 +2,11 @@
 	<PropertyGroup>
 		<!-- Properties related to build/pack -->
         <IsPackable>false</IsPackable>
-		<Version>10.0.8</Version>
-		<MapsterPluginsTFMs>netstandard2.0;net10.0;net9.0;net8.0</MapsterPluginsTFMs>
-		<MapsterTFMs>netstandard2.0;net10.0;net9.0;net8.0</MapsterTFMs>
-		<MapsterEFCoreTFMs>net10.0;net9.0;net8.0</MapsterEFCoreTFMs>
-		<MapsterToolTFMs>net10.0;net9.0;net8.0</MapsterToolTFMs>
+		<Version>11.0.0</Version>
+		<MapsterPluginsTFMs>netstandard2.0;net11.0;net10.0;net9.0;net8.0</MapsterPluginsTFMs>
+		<MapsterTFMs>netstandard2.0;net11.0;net10.0;net9.0;net8.0</MapsterTFMs>
+		<MapsterEFCoreTFMs>net11.0;net10.0;net9.0;net8.0</MapsterEFCoreTFMs>
+		<MapsterToolTFMs>net11.0;net10.0;net9.0;net8.0</MapsterToolTFMs>
     </PropertyGroup>
     <PropertyGroup>
 		<!-- Metadata -->

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Globalization;
 using System.Reflection;
 
@@ -164,5 +164,12 @@ namespace Mapster.Tool
         {
             return Array.Empty<Type>();
         }
+
+#if NET11_0_OR_GREATER
+        public override Type? GetNullableUnderlyingType()
+        {
+            return null;
+        }
+#endif
     }
 }
