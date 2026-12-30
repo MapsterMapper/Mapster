@@ -20,11 +20,12 @@ jobs:
           8.x
           9.x
           10.x
+          11.x
     - name: Show dotnet version
       run: |
         dotnet --list-sdks
         dotnet --list-runtimes
     - name: Build with dotnet
       run: dotnet build ./src/Mapster.sln
-    - name: Run tests on .NET 10.0
+    - name: Run tests on .NET 11.0
       run: dotnet test --verbosity normal ./src/Mapster.sln
