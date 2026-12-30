@@ -1472,12 +1472,58 @@ namespace ExpressionDebugger
             }
         }
 
+        private sealed class CaptureFinder : ExpressionVisitor
+        {
+            private readonly HashSet<ParameterExpression> _declared = new HashSet<ParameterExpression>();
+            private bool _hasCapture;
+
+            public static bool HasCapture(LambdaExpression node)
+            {
+                var finder = new CaptureFinder();
+                finder.Visit(node);
+                return finder._hasCapture;
+            }
+
+            protected override Expression VisitLambda<T>(Expression<T> node)
+            {
+                var added = node.Parameters.Where(_declared.Add).ToList();
+                var result = base.VisitLambda(node);
+                _declared.ExceptWith(added);
+                return result;
+            }
+
+            protected override Expression VisitBlock(BlockExpression node)
+            {
+                var added = node.Variables.Where(_declared.Add).ToList();
+                var result = base.VisitBlock(node);
+                _declared.ExceptWith(added);
+                return result;
+            }
+
+            protected override CatchBlock VisitCatchBlock(CatchBlock node)
+            {
+                var added = node.Variable != null && _declared.Add(node.Variable);
+                var result = base.VisitCatchBlock(node);
+                if (added)
+                    _declared.Remove(node.Variable!);
+                return result;
+            }
+
+            protected override Expression VisitParameter(ParameterExpression node)
+            {
+                if (!_declared.Contains(node))
+                    _hasCapture = true;
+                return node;
+            }
+        }
+
         private HashSet<LambdaExpression>? _visitedLambda;
         private int _writerLevel;
 
         protected override Expression VisitLambda<T>(Expression<T> node)
         {
-            if (_inlineCount > 0)
+            // a private method cannot see the parameters of the lambda around it
+            if (_inlineCount > 0 || CaptureFinder.HasCapture(node))
                 return VisitLambda(node, LambdaType.PrivateLambda);
 
             Write(GetName(node));
