@@ -1477,7 +1477,8 @@ namespace ExpressionDebugger
 
         protected override Expression VisitLambda<T>(Expression<T> node)
         {
-            if (_inlineCount > 0)
+            // a private method cannot see the parameters of the lambda around it
+            if (_inlineCount > 0 || CaptureFinder.HasCapture(node))
                 return VisitLambda(node, LambdaType.PrivateLambda);
 
             Write(GetName(node));
