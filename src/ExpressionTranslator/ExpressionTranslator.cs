@@ -897,7 +897,7 @@ namespace ExpressionDebugger
                     {
                         var name = Enum.GetName(value.GetType(), value);
                         if (name != null)
-                            Write(Translate(value.GetType()), ".", name);
+                            Write(Translate(value.GetType()), ".", EscapeKeyword(name));
                         else
                         {
                             var number = Convert.ToString(Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)!;
@@ -1023,20 +1023,20 @@ namespace ExpressionDebugger
                 case GetMemberBinder getMember:
                 {
                     var expr = VisitGroup(node.Arguments[0], ExpressionType.MemberAccess);
-                    Write(".", getMember.Name);
+                    Write(".", EscapeKeyword(getMember.Name));
                     return Update(node, new[] { expr }.Concat(node.Arguments.Skip(1)));
                 }
                 case SetMemberBinder setMember:
                 {
                     var expr = VisitGroup(node.Arguments[0], ExpressionType.MemberAccess);
-                    Write(".", setMember.Name, " = ");
+                    Write(".", EscapeKeyword(setMember.Name), " = ");
                     var value = VisitGroup(node.Arguments[1], ExpressionType.Assign);
                     return Update(node, new[] { expr, value }.Concat(node.Arguments.Skip(2)));
                 }
                 case DeleteMemberBinder deleteMember:
                 {
                     var expr = VisitGroup(node.Arguments[0], ExpressionType.MemberAccess);
-                    Write(".", deleteMember.Name, " = null");
+                    Write(".", EscapeKeyword(deleteMember.Name), " = null");
                     return Update(node, new[] { expr }.Concat(node.Arguments.Skip(1)));
                 }
                 case GetIndexBinder _:
@@ -1065,7 +1065,7 @@ namespace ExpressionDebugger
                 case InvokeMemberBinder invokeMember:
                 {
                     var expr = VisitGroup(node.Arguments[0], ExpressionType.MemberAccess);
-                    Write(".", invokeMember.Name);
+                    Write(".", EscapeKeyword(invokeMember.Name));
                     var args = VisitArguments("(", node.Arguments.Skip(1).ToList(), Visit, ")");
                     return Update(node, new[] { expr }.Concat(args));
                 }
@@ -1237,11 +1237,11 @@ namespace ExpressionDebugger
             if (instance != null)
             {
                 var result = VisitGroup(instance, node.NodeType);
-                Write(".", member.Name);
+                Write(".", EscapeKeyword(member.Name));
                 return result;
             }
 
-            Write(Translate(member.DeclaringType!), ".", member.Name);
+            Write(Translate(member.DeclaringType!), ".", EscapeKeyword(member.Name));
             return null;
         }
 
@@ -1579,7 +1579,7 @@ namespace ExpressionDebugger
 
         protected override MemberAssignment VisitMemberAssignment(MemberAssignment node)
         {
-            Write(node.Member.Name, " = ");
+            Write(EscapeKeyword(node.Member.Name), " = ");
             var expr = Visit(node.Expression)!;
             return node.Update(expr);
         }
@@ -1593,14 +1593,14 @@ namespace ExpressionDebugger
 
         protected override MemberListBinding VisitMemberListBinding(MemberListBinding node)
         {
-            Write(node.Member.Name, " =");
+            Write(EscapeKeyword(node.Member.Name), " =");
             var args = VisitElements(node.Initializers, VisitElementInit);
             return node.Update(args);
         }
 
         protected override MemberMemberBinding VisitMemberMemberBinding(MemberMemberBinding node)
         {
-            Write(node.Member.Name, " =");
+            Write(EscapeKeyword(node.Member.Name), " =");
             var args = VisitElements(node.Bindings, VisitMemberBinding);
             return node.Update(args);
         }
@@ -1725,7 +1725,7 @@ namespace ExpressionDebugger
             {
                 if (node.Method.DeclaringType != null)
                     Write(".");
-                Write(node.Method.Name);
+                Write(EscapeKeyword(node.Method.Name));
                 if (node.Method.IsGenericMethod)
                 {
                     var args = string.Join(", ", node.Method.GetGenericArguments().Select(Translate));
@@ -1793,11 +1793,29 @@ namespace ExpressionDebugger
             "lock", "long", "namespace", "new", "null", "object", "operator", "orderby", "out", "override",
             "params", "private", "protected", "public", "readonly", "ref", "return", "sbyte", "sealed",
             "select", "short", "sizeof", "stackalloc", "static", "string", "struct", "switch", "this",
-            "throw", "try", "typeof", "ulong", "unchecked", "unit", "unsafe", "ushort", "using", "var",
+            "throw", "try", "typeof", "uint", "ulong", "unchecked", "unit", "unsafe", "ushort", "using", "var",
             "virtual", "void", "volatile", "where", "while", "yield", "false", "true"
         };
 
         #endregion
+
+        //only reserved keywords need @ in a member name, contextual keywords like "from" or "var" are valid as is
+        private static readonly HashSet<string> _keywords = new HashSet<string>
+        {
+            "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char", "checked", "class",
+            "const", "continue", "decimal", "default", "delegate", "do", "double", "else", "enum", "event",
+            "explicit", "extern", "false", "finally", "fixed", "float", "for", "foreach", "goto", "if",
+            "implicit", "in", "int", "interface", "internal", "is", "lock", "long", "namespace", "new", "null",
+            "object", "operator", "out", "override", "params", "private", "protected", "public", "readonly",
+            "ref", "return", "sbyte", "sealed", "short", "sizeof", "stackalloc", "static", "string", "struct",
+            "switch", "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked", "unsafe",
+            "ushort", "using", "virtual", "void", "volatile", "while"
+        };
+
+        private static string EscapeKeyword(string name)
+        {
+            return _keywords.Contains(name) ? "@" + name : name;
+        }
 
         protected override Expression VisitParameter(ParameterExpression node)
         {
@@ -2064,7 +2082,7 @@ namespace ExpressionDebugger
                 var properties = _properties?
                     .ToDictionary(it => it.Name,
                         it =>
-                            $"{TranslateNullable(it.Type, it.NullableContext ?? Definitions?.NullableContext, it.Nullable)} {it.Name} {{ get; {(it.IsReadOnly ? "" : it.IsInitOnly ? "init; " : "set; ")}}}");
+                            $"{TranslateNullable(it.Type, it.NullableContext ?? Definitions?.NullableContext, it.Nullable)} {EscapeKeyword(it.Name)} {{ get; {(it.IsReadOnly ? "" : it.IsInitOnly ? "init; " : "set; ")}}}");
                 var ctorParams = _properties?.Where(it => it.IsReadOnly).ToList();
                 if (Definitions?.TypeName != null)
                 {
@@ -2169,8 +2187,7 @@ namespace ExpressionDebugger
                         Indent();
                         foreach (var parameter in ctorParams)
                         {
-                            WriteNextLine("this.", parameter.Name, " = ", char.ToLowerInvariant(parameter.Name[0]).ToString(),
-                                parameter.Name.Substring(1), ";");
+                            WriteNextLine("this.", EscapeKeyword(parameter.Name), " = ", GetCtorParamName(parameter), ";");
                         }
 
                         Outdent();
@@ -2221,10 +2238,15 @@ namespace ExpressionDebugger
                 if (i > 0)
                     Write(", ");
                 Write(
-                    $"{TranslateNullable(parameter.Type, parameter.NullableContext ?? Definitions?.NullableContext, parameter.Nullable)} {char.ToLowerInvariant(parameter.Name[0]) + parameter.Name.Substring(1)}");
+                    $"{TranslateNullable(parameter.Type, parameter.NullableContext ?? Definitions?.NullableContext, parameter.Nullable)} {GetCtorParamName(parameter)}");
             }
 
             Write(")");
+        }
+
+        private static string GetCtorParamName(PropertyDefinitions property)
+        {
+            return EscapeKeyword(char.ToLowerInvariant(property.Name[0]) + property.Name.Substring(1));
         }
 
         public enum LambdaType
