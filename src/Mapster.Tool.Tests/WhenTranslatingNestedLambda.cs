@@ -20,7 +20,10 @@ namespace Mapster.Tool.Tests
 
         public class LambdaDest
         {
+            public int Id { get; set; }
             public int Total { get; set; }
+            public string? TotalString { get; set; }
+            public LambdaDest? Dest { get; set; }
         }
 
         [Fact]
@@ -35,6 +38,25 @@ namespace Mapster.Tool.Tests
                 .ToScript(new ExpressionDefinitions { IsStatic = true, MethodName = "Map", Namespace = "Generated", TypeName = "LambdaMapper" });
 
             code.Should().Contain("(i => i.OwnerId == p1.Id)");
+            CompileValidator.TryCompile(code, out var errors).Should().BeTrue(errors);
+        }
+
+        [Fact]
+        public void Lambda_using_the_source_works_for_a_number_a_string_and_an_object()
+        {
+            var config = new TypeAdapterConfig();
+            config.NewConfig<LambdaItem, LambdaDest>()
+                .Map(d => d.Id, s => s.OwnerId);
+            config.NewConfig<LambdaSource, LambdaDest>()
+                .Map(d => d.Total, s => s.Items.Where(i => i.OwnerId == s.Id).Sum(i => i.Price))
+                .Map(d => d.TotalString, s => s.Items.Where(i => i.OwnerId == s.Id).Sum(i => i.Price))
+                .Map(d => d.Dest, s => s.Items.Where(i => i.OwnerId == s.Id).FirstOrDefault());
+
+            var code = new LambdaSource().BuildAdapter(config)
+                .CreateMapExpression<LambdaDest>()
+                .ToScript(new ExpressionDefinitions { IsStatic = true, MethodName = "Map", Namespace = "Generated", TypeName = "LambdaMapper" });
+
+            code.Should().Contain("(i => i.OwnerId == p1.Id)", Exactly.Times(3));
             CompileValidator.TryCompile(code, out var errors).Should().BeTrue(errors);
         }
 
