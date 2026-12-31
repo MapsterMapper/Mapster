@@ -10,8 +10,8 @@ namespace Mapster.Utils
 {
     public static class Enum<TEnum> where TEnum : struct
     {
-        private static readonly Dictionary<string, TEnum> _lookup = ((TEnum[])Enum.GetValues(typeof(TEnum))).ToDictionary(x => x.ToString().ToUpperInvariant(), y => y);
-        private static readonly Dictionary<TEnum, string> _reverseLookup = ((TEnum[])Enum.GetValues(typeof(TEnum))).ToDictionary(x => x, y => y.ToString());
+        private static readonly Dictionary<string, TEnum> _lookup = Enum.GetNames(typeof(TEnum)).ToDictionary(x => x.ToUpperInvariant(), x => (TEnum)Enum.Parse(typeof(TEnum), x));
+        private static readonly Dictionary<TEnum, string> _reverseLookup = ((TEnum[])Enum.GetValues(typeof(TEnum))).Distinct().ToDictionary(x => x, y => y.ToString());
         private static readonly bool _isFlag = typeof(TEnum).GetTypeInfo().IsDefined(typeof(FlagsAttribute), true);
         private static readonly Type _underlyingType = Enum.GetUnderlyingType(typeof (TEnum));
         private static readonly Func<TEnum, ulong> _toUlong;

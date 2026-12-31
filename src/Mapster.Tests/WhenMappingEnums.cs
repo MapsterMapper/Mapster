@@ -260,5 +260,13 @@ namespace Mapster.Tests
             public int Value { get; set; }
             public string Text { get; set; }
         }
+        [TestMethod]
+        public void Enum_With_Alias_Values_Maps_To_And_From_String()
+        {
+            // Ambiguous and MultipleChoices are both 300
+            System.Net.HttpStatusCode.OK.Adapt<string>().ShouldBe("OK");
+            "Ambiguous".Adapt<System.Net.HttpStatusCode>().ShouldBe(System.Net.HttpStatusCode.Ambiguous);
+            "MultipleChoices".Adapt<System.Net.HttpStatusCode>().ShouldBe(System.Net.HttpStatusCode.MultipleChoices);
+        }
     }
 }
