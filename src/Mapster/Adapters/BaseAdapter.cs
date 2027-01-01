@@ -487,9 +487,14 @@ namespace Mapster.Adapters
         {
             Expression _source = source;
 
-            //without a mapping this is only a part of the member, such as the value of a nullable, and the caller transforms the result
             if (_source.Type == destinationType && arg.MapType == MapType.Projection)
-                return mapping == null ? _source : ApplyDestinationTransform(_source, arg);
+            {
+                //without a mapping this is only a part of the member, such as the value of a nullable, and the caller transforms the result
+                //objects and collections stay as they are, because EF can't filter on "src.Items ?? new List<Item>()"
+                return mapping == null || destinationType.IsObjectReference()
+                    ? _source
+                    : ApplyDestinationTransform(_source, arg);
+            }
 
             TypeAdapterRule? rule;
             var tuple = new TypeTuple(_source.Type, destinationType);

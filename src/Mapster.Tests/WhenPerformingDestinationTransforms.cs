@@ -105,17 +105,28 @@ namespace Mapster.Tests
             var config = new TypeAdapterConfig();
             config.Default.AddDestinationTransform((string x) => x ?? "");
             config.Default.AddDestinationTransform((int? x) => x ?? 5);
-            config.Default.AddDestinationTransform(DestinationTransform.EmptyCollectionIfNull);
 
             var source = new[] { new ProjectionPoco() }.AsQueryable();
 
             var dto = source.ProjectToType<ProjectionDto>(config).Single();
             dto.Name.ShouldBe("");
             dto.Age.ShouldBe(5);
-            dto.Tags.ShouldBeEmpty();
 
             var record = source.ProjectToType<ProjectionRecord>(config).Single();
             record.Name.ShouldBe("");
+        }
+
+        [TestMethod]
+        public void Destination_Transform_Is_Not_Applied_To_Collections_And_Objects_Of_Same_Type_In_Projection()
+        {
+            var config = new TypeAdapterConfig();
+            config.Default.AddDestinationTransform(DestinationTransform.EmptyCollectionIfNull);
+            config.Default.AddDestinationTransform(DestinationTransform.CreateNewIfNull);
+
+            var query = new[] { new ProjectionPoco() }.AsQueryable().ProjectToType<ProjectionDto>(config);
+
+            // EF can't translate a filter such as "x.Tags.Any()" if the projection contains "src.Tags ?? new List<string>()"
+            query.Expression.ToString().ShouldNotContain("??");
         }
 
         [TestMethod]
@@ -140,6 +151,7 @@ namespace Mapster.Tests
             public int? Age { get; set; }
             public string Name { get; set; }
             public List<string> Tags { get; set; }
+            public ChildPoco Child { get; set; }
         }
 
         public class ProjectionDto
@@ -149,6 +161,7 @@ namespace Mapster.Tests
             public int? Age { get; set; }
             public string Name { get; set; }
             public List<string> Tags { get; set; }
+            public ChildPoco Child { get; set; }
         }
 
         public record ProjectionRecord
