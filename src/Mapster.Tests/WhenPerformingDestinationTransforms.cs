@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
 
@@ -95,7 +96,65 @@ namespace Mapster.Tests
             destination.Set.Count.ShouldBe(0);
         }
 
+        /// <summary>
+        /// https://github.com/MapsterMapper/Mapster/issues/1080
+        /// </summary>
+        [TestMethod]
+        public void Destination_Transform_Is_Applied_To_Members_Of_Same_Type_In_Projection()
+        {
+            var config = new TypeAdapterConfig();
+            config.Default.AddDestinationTransform((string x) => x ?? "");
+            config.Default.AddDestinationTransform((int? x) => x ?? 5);
+            config.Default.AddDestinationTransform(DestinationTransform.EmptyCollectionIfNull);
+
+            var source = new[] { new ProjectionPoco() }.AsQueryable();
+
+            var dto = source.ProjectToType<ProjectionDto>(config).Single();
+            dto.Name.ShouldBe("");
+            dto.Age.ShouldBe(5);
+            dto.Tags.ShouldBeEmpty();
+
+            var record = source.ProjectToType<ProjectionRecord>(config).Single();
+            record.Name.ShouldBe("");
+        }
+
+        [TestMethod]
+        public void Destination_Transform_Is_Applied_Once_In_Projection()
+        {
+            var config = new TypeAdapterConfig();
+            config.Default.AddDestinationTransform((int x) => x + 1);
+
+            var source = new[] { new ProjectionPoco { Id = 1, Count = 1 } }.AsQueryable();
+
+            var dto = source.ProjectToType<ProjectionDto>(config).Single();
+            dto.Id.ShouldBe(2);
+            dto.Count.ShouldBe(2); // int? to int
+        }
+
         #region TestClasses
+
+        public class ProjectionPoco
+        {
+            public int Id { get; set; }
+            public int? Count { get; set; } = 0;
+            public int? Age { get; set; }
+            public string Name { get; set; }
+            public List<string> Tags { get; set; }
+        }
+
+        public class ProjectionDto
+        {
+            public int Id { get; set; }
+            public int Count { get; set; }
+            public int? Age { get; set; }
+            public string Name { get; set; }
+            public List<string> Tags { get; set; }
+        }
+
+        public record ProjectionRecord
+        {
+            public string Name { get; init; }
+        }
 
         public class SimplePoco
         {
