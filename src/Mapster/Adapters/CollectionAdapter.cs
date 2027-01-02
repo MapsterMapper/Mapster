@@ -101,13 +101,6 @@ namespace Mapster.Adapters
                 actions.Add(ExpressionEx.Assign(list, destination)); //convert to list type
             }
 
-            //list.Clear();
-            if (arg.UseDestinationValue && arg.MapType == MapType.MapToTarget)
-            {
-                var clear = list.Type.GetMethod("Clear", Type.EmptyTypes);
-                actions.Add(Expression.Call(list, clear!));
-            }
-
             actions.Add(CreateListSet(source, list, arg));
 
             if (shouldConvert)
@@ -210,7 +203,65 @@ namespace Mapster.Adapters
                 destination,
                 addMethod!,
                 getter);
-            return ExpressionEx.ForLoop(source, item, set);
+            var loop = ExpressionEx.ForLoop(source, item, set);
+            if (!arg.UseDestinationValue || arg.MapType != MapType.MapToTarget)
+                return loop;
+
+            var clear = Expression.Call(destination, destination.Type.GetMethod("Clear", Type.EmptyTypes)!);
+            var replace = Expression.Block(clear, loop);
+            if (!source.Type.IsObjectReference() || !destination.Type.IsObjectReference())
+                return replace;
+
+            // Snapshot the items before clearing when the source is the destination.
+            var sameCollection = Expression.Call(typeof(object), nameof(ReferenceEquals), null, source, destination);
+            var elementTypes = new[] { sourceElementType };
+            var enumerableType = typeof(IEnumerable<>).MakeGenericType(elementTypes);
+            var enumerable = enumerableType.IsAssignableFrom(source.Type)
+                ? source
+                : Expression.Call(typeof(Enumerable), nameof(Enumerable.Cast), elementTypes, source);
+            var toArray = Expression.Call(typeof(Enumerable), nameof(Enumerable.ToArray), elementTypes, enumerable);
+            var snapshot = Expression.Variable(toArray.Type, "snapshot");
+            var replaceFromSnapshot = Expression.Block(new[] { snapshot },
+                Expression.Assign(snapshot, toArray),
+                clear,
+                ExpressionEx.ForLoop(snapshot, item, set));
+            return Expression.IfThenElse(sameCollection, replaceFromSnapshot, replace);
+        }
+
+        protected override Expression DefaultValueForDestinationType(CompileArgument arg)
+        {
+            if (arg.Settings.TransformNullToEmptyCollection == true)
+                return Expression.New(CollectionAdapter.GetDestinationTypeFromInit(arg));
+
+            return base.DefaultValueForDestinationType(arg);
+        }
+
+
+        internal static Type GetDestinationTypeFromInit(CompileArgument arg)
+        {
+            var listType = arg.DestinationType;
+
+            if (arg.DestinationType.GetTypeInfo().IsInterface)
+            {
+                var dict = arg.DestinationType.GetDictionaryType();
+                if (dict != null)
+                {
+                    var dictArgs = dict.GetGenericArguments();
+                    listType = typeof(Dictionary<,>).MakeGenericType(dictArgs);
+                }
+                else if (arg.DestinationType.IsAssignableFromList())
+                {
+                    var destinationElementType = arg.DestinationType.ExtractCollectionType();
+                    listType = typeof(List<>).MakeGenericType(destinationElementType);
+                }
+                else // if (arg.DestinationType.IsAssignableFromSet())
+                {
+                    var destinationElementType = arg.DestinationType.ExtractCollectionType();
+                    listType = typeof(HashSet<>).MakeGenericType(destinationElementType);
+                }
+            }
+
+            return listType;
         }
     }
 }

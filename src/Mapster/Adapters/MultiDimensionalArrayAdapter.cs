@@ -152,5 +152,21 @@ namespace Mapster.Adapters
             block.Add(loop);
             return Expression.Block(vx.Concat(vlenx), block);
         }
+
+        protected override Expression DefaultValueForDestinationType(CompileArgument arg)
+        {
+            if(arg.Settings.TransformNullToEmptyCollection == true)
+                return MultiDimensionalArrayAdapter.GetDestinationEmptyOrCustomDefault(arg);
+            
+            return base.DefaultValueForDestinationType(arg);
+        }
+
+        internal static Expression GetDestinationEmptyOrCustomDefault(CompileArgument arg)
+        {
+            var rank = arg.DestinationType.GetArrayRank();
+            var bounds = Enumerable.Repeat(Expression.Constant(0), rank).ToArray();
+
+            return Expression.NewArrayBounds(arg.DestinationType.GetElementType()!, bounds);
+        }
     }
 }

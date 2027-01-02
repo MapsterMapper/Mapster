@@ -44,10 +44,17 @@ namespace Mapster
         {
             // ReSharper disable once ConditionIsAlwaysTrueOrFalse
             if (source == null)
-                return default;
-            var type = source.GetType();
-            var fn = config.GetDynamicMapFunction<TDestination>(type);
-            return fn(source)!;
+            {
+                var fn = config.GetDynamicMapFunction<TDestination>(typeof(object));
+                return fn(source!)!;
+            }
+            else
+            {
+                var type = source.GetType();
+                var fn = config.GetDynamicMapFunction<TDestination>(type);
+                return fn(source)!;
+            }
+            
         }
 
         /// <summary>

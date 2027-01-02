@@ -379,7 +379,7 @@ namespace Mapster.Utils
             return detector.IsBlockExpression;
         }
 
-        public static Expression NotNullReturn(this Expression exp, Expression value)
+        public static Expression NotNullReturn(this Expression exp, Expression value, Expression? ovverideDefaultValue = null)
         {
             if (value.IsSingleValue() || !exp.CanBeNull())
                 return value;
@@ -387,7 +387,7 @@ namespace Mapster.Utils
             var compareNull = Expression.Equal(exp, Expression.Constant(null, exp.Type));
             return Expression.Condition(
                 compareNull,
-                value.Type.CreateDefault(),
+                ovverideDefaultValue?.To(value.Type,true) ?? value.Type.CreateDefault(),
                 value);
         }
 

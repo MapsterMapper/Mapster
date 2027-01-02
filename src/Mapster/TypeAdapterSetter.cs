@@ -394,6 +394,14 @@ namespace Mapster
                 setter.RequireDestinationMemberSource(attr.RequireDestinationMemberSource);
             return setter;
         }
+
+        public static TSetter TransformNullToEmptyCollection<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        {
+            setter.CheckCompiled();
+
+            setter.Settings.TransformNullToEmptyCollection = value;
+            return setter;
+        }
     }
 
     public class TypeAdapterSetter<TDestination> : TypeAdapterSetter

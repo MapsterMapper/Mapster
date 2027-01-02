@@ -124,5 +124,23 @@ namespace Mapster.Adapters
             var loop = ExpressionEx.ForLoop(source, item, set);
             return Expression.Block(new[] { v }, start, loop);
         }
+
+        protected override Expression DefaultValueForDestinationType(CompileArgument arg)
+        {
+            if (arg.Settings.TransformNullToEmptyCollection == true)
+                return GetDestinationEmptyOrCustomDefault(arg);
+
+            return base.DefaultValueForDestinationType(arg);
+        }
+
+        internal static Expression GetDestinationEmptyOrCustomDefault(CompileArgument arg)
+        {
+            var elementType = arg.DestinationType.ExtractCollectionType();
+
+            var Empty = typeof(Array).GetMethod(nameof(Array.Empty))!
+                .MakeGenericMethod(elementType);
+
+            return Expression.Call(Empty);
+        }
     }
 }

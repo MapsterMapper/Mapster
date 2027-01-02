@@ -39,6 +39,12 @@ namespace Mapster.Adapters
                 installExpr = base.CreateInstantiationExpression(source, destination, arg);
             else
             {
+                if(arg.DestinationType.IsAbstract)
+                    throw new InvalidOperationException(
+                        $"Type '{arg.DestinationType.Name}' is record and Non-instantiable type (Abstract). \n" +
+                           $"Set up 'Include' to Polymorphic mapping, " +
+                           $"or set up a custom initializer for the type use 'ConstructUsing'");
+
                 var ctor = arg.DestinationType.GetConstructors()
                         .OrderByDescending(it => it.GetParameters().Length).ToArray().FirstOrDefault(); // Will be used public constructor with the maximum number of parameters 
                 var classModel = GetConstructorModel(ctor, false);
@@ -195,7 +201,7 @@ namespace Mapster.Adapters
                     {
                         Expression adapt;
                         if (member.DestinationMember.Type.IsRecordType())
-                            adapt = arg.Context.Config.CreateMapInvokeExpressionBody(member.Getter.Type, member.DestinationMember.Type, member.Getter);
+                            adapt = arg.Context.Config.CreateMapInvokeExpressionBody(member.Getter.Type, member.DestinationMember.Type, member.Getter, arg.Context);
                         else
                             adapt = CreateAdaptExpression(member.Getter, member.DestinationMember.Type, arg, member, result);
 
@@ -219,7 +225,7 @@ namespace Mapster.Adapters
                                 Expression destMemberVar2 = var2Param.DestinationMember.GetExpression(var2Param.Destination);
                                 var ParamLambdaVar2 = destMemberVar2;
                                 if(member.DestinationMember.Type.IsRecordType())
-                                    ParamLambdaVar2 = arg.Context.Config.CreateMapInvokeExpressionBody(member.Getter.Type, member.DestinationMember.Type, destMemberVar2);
+                                    ParamLambdaVar2 = arg.Context.Config.CreateMapInvokeExpressionBody(member.Getter.Type, member.DestinationMember.Type, destMemberVar2, arg.Context);
                                 
                                 var blocksVar2 = Expression.Block(SetValueTypeAutoPropertyByReflection(member, ParamLambdaVar2, classModel));
                                 var lambdaVar2 = Expression.Lambda(blocksVar2, parameters: new[] { (ParameterExpression)var2Param.Destination, (ParameterExpression)destination });
