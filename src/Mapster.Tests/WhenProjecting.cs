@@ -84,5 +84,110 @@ namespace Mapster.Tests
                                 };
             resultQuery.ToString().ShouldBe(expectedQuery.ToString());
         }
+
+        [TestMethod]
+        public void TestCollectionConversionWithSameElementType()
+        {
+            var sources = new[]
+            {
+                new CollectionClassA
+                {
+                    Names = new[] { "a", "b" },
+                    Ids = new HashSet<Guid> { Guid.NewGuid(), Guid.NewGuid() },
+                    Numbers = new int?[] { 1, null },
+                    Tags = new List<string> { "c", "d" },
+                    Users = new HashSet<User> { new User { Name = "UserA" } },
+                    Nested = new NestedCollectionClassA { Days = new[] { DayOfWeek.Monday, DayOfWeek.Friday } },
+                },
+            };
+
+            var resultQuery = sources.AsQueryable().ProjectToType<CollectionClassB>();
+            var expectedQuery = from Param_0 in sources.AsQueryable()
+                                select new CollectionClassB
+                                {
+                                    Names = new List<string>(Param_0.Names),
+                                    Ids = new List<Guid>(Param_0.Ids),
+                                    Numbers = new List<int?>(Param_0.Numbers),
+                                    Tags = new HashSet<string>(Param_0.Tags),
+                                    Users = Param_0.Users.ToList(),
+                                    Nested = Param_0.Nested == null ? null : new NestedCollectionClassB { Days = new List<DayOfWeek>(Param_0.Nested.Days) },
+                                };
+            resultQuery.ToString().ShouldBe(expectedQuery.ToString());
+
+            var source = sources.Single();
+            var result = resultQuery.Single();
+            result.Names.ShouldBe(source.Names);
+            result.Ids.ShouldBe(source.Ids);
+            result.Numbers.ShouldBe(source.Numbers);
+            result.Tags.ShouldBe(source.Tags);
+            result.Users.ShouldBe(source.Users);
+            result.Nested.Days.ShouldBe(source.Nested.Days);
+        }
+
+        [TestMethod]
+        public void TestCollectionInterfacesAreOnlyCast()
+        {
+            var sources = new[] { new InterfaceClassA { Same = new List<string> { "a" }, Assignable = new[] { 1 }, Cast = new List<string> { "b" } } };
+
+            // EF Core can read a column of strings as another list type, but SQLite and SQL Server can't run "Param_0.Cast.ToList()"
+            var resultQuery = sources.AsQueryable().ProjectToType<InterfaceClassB>();
+            var expectedQuery = from Param_0 in sources.AsQueryable()
+                                select new InterfaceClassB
+                                {
+                                    Same = Param_0.Same,
+                                    Assignable = Param_0.Assignable,
+                                    Cast = (List<string>)Param_0.Cast,
+                                };
+            resultQuery.ToString().ShouldBe(expectedQuery.ToString());
+            resultQuery.Single().Cast.ShouldBe(new[] { "b" });
+        }
+
+        #region TestClasses
+
+        public class CollectionClassA
+        {
+            public string[] Names { get; set; }
+            public HashSet<Guid> Ids { get; set; }
+            public int?[] Numbers { get; set; }
+            public List<string> Tags { get; set; }
+            public HashSet<User> Users { get; set; }
+            public NestedCollectionClassA Nested { get; set; }
+        }
+
+        public class CollectionClassB
+        {
+            public List<string> Names { get; set; }
+            public List<Guid> Ids { get; set; }
+            public List<int?> Numbers { get; set; }
+            public HashSet<string> Tags { get; set; }
+            public List<User> Users { get; set; }
+            public NestedCollectionClassB Nested { get; set; }
+        }
+
+        public class NestedCollectionClassA
+        {
+            public DayOfWeek[] Days { get; set; }
+        }
+
+        public class NestedCollectionClassB
+        {
+            public List<DayOfWeek> Days { get; set; }
+        }
+
+        public class InterfaceClassA
+        {
+            public List<string> Same { get; set; }
+            public int[] Assignable { get; set; }
+            public ICollection<string> Cast { get; set; }
+        }
+
+        public class InterfaceClassB
+        {
+            public List<string> Same { get; set; }
+            public IReadOnlyList<int> Assignable { get; set; }
+            public List<string> Cast { get; set; }
+        }
+
+        #endregion
     }
 }

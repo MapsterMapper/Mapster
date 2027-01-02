@@ -130,7 +130,19 @@ namespace Mapster.Adapters
             if (adapt == p1)
             {
                 if (arg.MapType == MapType.Projection)
-                    return source;
+                {
+                    //interfaces are only cast, because EF can't translate src.ToList() for some columns
+                    if (source.Type.GetTypeInfo().IsInterface || arg.DestinationType.GetTypeInfo().IsInterface)
+                        return source;
+
+                    //there is no cast between two classes, such as string[] and List<string>
+                    if (destinationElementType.IsObjectReference())
+                        return InlineChangeType(source, arg);
+
+                    //new List<T>(src) for values and strings, because EF can't load a string[] column with src.ToList() on SQLite and SQL Server
+                    var ctor = arg.DestinationType.GetConstructor(new[] { typeof(IEnumerable<>).MakeGenericType(destinationElementType) });
+                    return Expression.New(ctor!, source);
+                }
 
                 //create new enumerable to prevent destination casting back to original type and alter directly
                 var toEnum = (from m in typeof(MapsterHelper).GetMethods()
