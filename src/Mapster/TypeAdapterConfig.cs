@@ -570,13 +570,39 @@ namespace Mapster
             return Expression.Lambda(invoke, p);
         }
 
+        // Mappings visited by the running CompileNested chain. The value is the config which
+        // compiled the mapping, or null while it is still being compiled.
+        [ThreadStatic]
+        private static Dictionary<(TypeTuple, MapType), TypeAdapterConfig?>? _nestedCompiled;
+
+        private void CompileNested(ConcurrentDictionary<TypeTuple, Delegate> hash, TypeTuple tuple, MapType mapType)
+        {
+            var isRoot = _nestedCompiled == null;
+            var visited = _nestedCompiled ??= new Dictionary<(TypeTuple, MapType), TypeAdapterConfig?>();
+            var key = (tuple, mapType);
+
+            // Skip circular references (null), the emitted invoke gets the function at runtime.
+            // They are skipped for any config, because Fork clones the config on every compile.
+            if (visited.TryGetValue(key, out var config) && (config == null || config == this))
+                return;
+
+            visited[key] = null;
+            try
+            {
+                hash[tuple] = Compiler(CreateMapExpression(tuple, mapType));
+                visited[key] = this;
+            }
+            finally
+            {
+                if (isRoot)
+                    _nestedCompiled = null;
+            }
+        }
+
         internal Expression CreateMapInvokeExpressionBody(Type sourceType, Type destinationType, Expression p)
         {
             if (RequireExplicitMapping || RequireExplicitMappingPrimitive)
-            {
-                var key = new TypeTuple(sourceType, destinationType);
-                _mapDict[key] = Compiler(CreateMapExpression(key, MapType.Map));
-            }
+                CompileNested(_mapDict, new TypeTuple(sourceType, destinationType), MapType.Map);
             Expression invoker;
             if (this == GlobalSettings)
             {
@@ -596,10 +622,7 @@ namespace Mapster
         internal Expression CreateMapToTargetInvokeExpressionBody(Type sourceType, Type destinationType, Expression p1, Expression p2)
         {
             if (RequireExplicitMapping || RequireExplicitMappingPrimitive)
-            {
-                var key = new TypeTuple(sourceType, destinationType);
-                _mapToTargetDict[key] = Compiler(CreateMapExpression(key, MapType.MapToTarget));
-            }
+                CompileNested(_mapToTargetDict, new TypeTuple(sourceType, destinationType), MapType.MapToTarget);
             var method = (from m in typeof(TypeAdapterConfig).GetMethods(BindingFlags.Instance | BindingFlags.Public)
                 where m.Name == nameof(GetMapToTargetFunction)
                 select m).First().MakeGenericMethod(sourceType, destinationType);
