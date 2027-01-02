@@ -332,6 +332,15 @@ namespace Mapster.Adapters
                     var refAssign = Expression.Assign(
                         Expression.Property(references, indexer, key),
                         Expression.Convert(result, typeof(object)));
+                    //records are immutable, and the code that Mapster.Tool generates can't set required members after the object initializer
+                    if (set is MemberInitExpression init && init.Type == result.Type
+                        && !arg.DestinationType.IsRecordType()
+                        && !arg.Context.Config.SelfContainedCodeGeneration)
+                    {
+                        var index = assignActions.IndexOf(assign);
+                        assignActions.RemoveAt(index);
+                        assignActions.InsertRange(index, SetMembersAfterReference(init, result, refAssign));
+                    }
                     assignActions.Add(refAssign);
 
                     var usingBody = Expression.Block(
@@ -353,6 +362,22 @@ namespace Mapster.Adapters
 
             blocks.Add(Expression.Label(label, arg.DestinationType.CreateDefault()));
             return Expression.Block(vars, blocks);
+        }
+
+        /// <summary>
+        /// Splits "result = new TDestination { Prop = adapt(source.Prop) }", which maps the members before result is in references,
+        /// so that a circular reference finds result instead of mapping the same object again and again.
+        /// </summary>
+        private static IEnumerable<Expression> SetMembersAfterReference(MemberInitExpression init, ParameterExpression result, Expression refAssign)
+        {
+            //result = new TDestination();
+            //references[key] = (object)result;
+            //result.Prop = adapt(source.Prop);
+            var members = init.Bindings.OfType<MemberAssignment>().ToList();
+            yield return Expression.Assign(result, init.Update(init.NewExpression, init.Bindings.Except(members)));
+            yield return refAssign;
+            foreach (var member in members)
+                yield return Expression.Assign(Expression.MakeMemberAccess(result, member.Member), member.Expression);
         }
 
         private static Expression InvokeMapping(
