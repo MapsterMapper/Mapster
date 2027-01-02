@@ -67,7 +67,7 @@ namespace Mapster.Tests
         /// https://github.com/MapsterMapper/Mapster/issues/1079
         /// </summary>
         [TestMethod]
-        public void Preserve_Reference_For_Circular_Reference_To_Record()
+        public void Preserve_Reference_For_Circular_Reference_To_Required_Member()
         {
             var config = new TypeAdapterConfig();
             config.Default.PreserveReference(true);
@@ -75,7 +75,7 @@ namespace Mapster.Tests
             var node = new Node1079 { Id = 1, Next = new Node1079 { Id = 2 } };
             node.Next.Next = node;
 
-            var result = node.Adapt<NodeRecord1079>(config);
+            var result = node.Adapt<NodeRequired1079>(config);
 
             result.Id.ShouldBe(1);
             result.Next.Id.ShouldBe(2);
@@ -83,7 +83,26 @@ namespace Mapster.Tests
         }
 
         [TestMethod]
-        public void Preserve_Reference_For_Circular_Reference_To_Record_In_Collection()
+        public void Preserve_Reference_For_Circular_Reference_To_Required_Member_In_Collection()
+        {
+            var result = MapOrder<OrderRequired1079>();
+
+            result.Id.ShouldBe(1);
+            result.Items.Count.ShouldBe(2);
+            result.Items[0].Order.ShouldBeSameAs(result);
+            result.Items[1].Order.ShouldBeSameAs(result);
+        }
+
+        [TestMethod]
+        public void Preserve_Reference_Creates_New_Instance_For_Circular_Reference_To_Record()
+        {
+            var result = MapOrder<OrderRecord1079>();
+
+            result.Items[0].Order.Id.ShouldBe(1);
+            result.Items[0].Order.ShouldNotBeSameAs(result);
+        }
+
+        private static TOrder MapOrder<TOrder>()
         {
             var config = new TypeAdapterConfig();
             config.Default.PreserveReference(true);
@@ -92,44 +111,7 @@ namespace Mapster.Tests
             order.Items.Add(new OrderItem1079 { Id = 10, Order = order });
             order.Items.Add(new OrderItem1079 { Id = 11, Order = order });
 
-            var result = order.Adapt<OrderRecord1079>(config);
-
-            result.Items.Count.ShouldBe(2);
-            result.Items[0].Order.ShouldBeSameAs(result);
-            result.Items[1].Order.ShouldBeSameAs(result);
-        }
-
-        [TestMethod]
-        public void Preserve_Reference_For_Circular_Reference_To_Record_When_MapToTarget()
-        {
-            var config = new TypeAdapterConfig();
-            config.Default.PreserveReference(true);
-
-            var node = new Node1079 { Id = 1 };
-            node.Next = node;
-            var destination = new NodeRecord1079 { Id = 5, Name = "kept" };
-
-            var result = node.Adapt(destination, config);
-
-            result.Id.ShouldBe(1);
-            result.Name.ShouldBe("kept");
-            result.Next.ShouldBeSameAs(result);
-            destination.Next.ShouldBeNull();
-        }
-
-        [TestMethod]
-        public void Preserve_Reference_For_Circular_Reference_To_Required_Member()
-        {
-            var config = new TypeAdapterConfig();
-            config.Default.PreserveReference(true);
-
-            var node = new Node1079 { Id = 1 };
-            node.Next = node;
-
-            var result = node.Adapt<NodeRequired1079>(config);
-
-            result.Id.ShouldBe(1);
-            result.Next.ShouldBeSameAs(result);
+            return order.Adapt<TOrder>(config);
         }
 
         #region TestClasses
@@ -138,13 +120,6 @@ namespace Mapster.Tests
         {
             public int Id { get; set; }
             public Node1079 Next { get; set; }
-        }
-
-        public record NodeRecord1079
-        {
-            public int Id { get; init; }
-            public string Name { get; init; }
-            public NodeRecord1079 Next { get; init; }
         }
 
         public class NodeRequired1079
@@ -163,6 +138,18 @@ namespace Mapster.Tests
         {
             public int Id { get; set; }
             public Order1079 Order { get; set; }
+        }
+
+        public class OrderRequired1079
+        {
+            public required int Id { get; set; }
+            public required List<OrderItemRequired1079> Items { get; set; }
+        }
+
+        public class OrderItemRequired1079
+        {
+            public required int Id { get; set; }
+            public required OrderRequired1079 Order { get; set; }
         }
 
         public record OrderRecord1079

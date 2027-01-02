@@ -332,8 +332,10 @@ namespace Mapster.Adapters
                     var refAssign = Expression.Assign(
                         Expression.Property(references, indexer, key),
                         Expression.Convert(result, typeof(object)));
-                    //the code that Mapster.Tool generates can't set init-only or required members after the object initializer
-                    if (set is MemberInitExpression init && init.Type == result.Type && !arg.Context.Config.SelfContainedCodeGeneration)
+                    //records are immutable, and the code that Mapster.Tool generates can't set required members after the object initializer
+                    if (set is MemberInitExpression init && init.Type == result.Type
+                        && !arg.DestinationType.IsRecordType()
+                        && !arg.Context.Config.SelfContainedCodeGeneration)
                     {
                         var index = assignActions.IndexOf(assign);
                         assignActions.RemoveAt(index);
