@@ -391,19 +391,28 @@ namespace Mapster
             return Expression.Call(invoker, "Invoke", null, p1);
         }
 
-        public LambdaExpression CreateMapExpression(TypeTuple tuple, MapType mapType)
+        public LambdaExpression CreateMapExpression(TypeTuple tuple, MapType mapType, CompileContext? topLevelContext = null)
         {
-            var context = new CompileContext(this);
+            var context = topLevelContext ?? new CompileContext(this);
             context.Running.Add(tuple);
             Action<TypeAdapterConfig>? fork = null;
             try
             {
                 var arg = GetCompileArgument(tuple, mapType, context);
-                fork = arg.Settings.Fork;
+
+                // If we are already within a context created by a fork,
+                // or within a nested context created by a fork of these same types,
+                // then there is no longer any need to create another fork.
+                if (context.OvverideContexts.Contains(tuple))
+                    fork = null;
+                else
+                    fork = arg.Settings.Fork;
+
                 if (fork != null)
                 {
                     var cloned = Clone();
                     fork(cloned);
+                    context.OvverideContexts.Push(tuple);
                     context.Configs.Push(cloned);
                     arg.Settings = cloned.GetMergedSettings(tuple, mapType);
                 }
@@ -413,8 +422,17 @@ namespace Mapster
             {
                 context.AttributeMetadata.Complete();
                 if (fork != null)
+                {
                     context.Configs.Pop();
+                    context.OvverideContexts.Pop();
+                }
+                    
                 context.Running.Remove(tuple);
+               
+                if(topLevelContext == null // TopLevelContext
+                    && _nestedCompiled.All(x=>x.Value == true))
+                    _nestedCompiled.Clear();
+
             }
         }
 
@@ -532,7 +550,7 @@ namespace Mapster
                 {
                     if (mapType == MapType.Projection)
                         throw new InvalidOperationException("Projection does not support circular reference, please use MaxDepth setting");
-                    return CreateMapInvokeExpression(sourceType, destinationType, mapType);
+                    return CreateMapInvokeExpression(sourceType, destinationType, mapType, context);
                 }
                 context.Running.Add(tuple);
             }
@@ -556,53 +574,58 @@ namespace Mapster
             }
         }
 
-        internal LambdaExpression CreateMapInvokeExpression(Type sourceType, Type destinationType, MapType mapType)
+        internal LambdaExpression CreateMapInvokeExpression(Type sourceType, Type destinationType, MapType mapType, CompileContext context)
         {
             return mapType == MapType.MapToTarget
-                ? CreateMapToTargetInvokeExpression(sourceType, destinationType)
-                : CreateMapInvokeExpression(sourceType, destinationType);
+                ? CreateMapToTargetInvokeExpression(sourceType, destinationType, context)
+                : CreateMapInvokeExpression(sourceType, destinationType, context);
         }
 
-        private LambdaExpression CreateMapInvokeExpression(Type sourceType, Type destinationType)
+        private LambdaExpression CreateMapInvokeExpression(Type sourceType, Type destinationType, CompileContext context)
         {
             var p = Expression.Parameter(sourceType);
-            var invoke = CreateMapInvokeExpressionBody(sourceType, destinationType, p);
+            var invoke = CreateMapInvokeExpressionBody(sourceType, destinationType, p, context);
             return Expression.Lambda(invoke, p);
         }
 
         // Mappings visited by the running CompileNested chain. The value is the config which
         // compiled the mapping, or null while it is still being compiled.
-        [ThreadStatic]
-        private static Dictionary<(TypeTuple, MapType), TypeAdapterConfig?>? _nestedCompiled;
+        private  ConcurrentDictionary<(TypeTuple, MapType), bool?> _nestedCompiled = new();
 
-        private void CompileNested(ConcurrentDictionary<TypeTuple, Delegate> hash, TypeTuple tuple, MapType mapType)
+        private void CompileNested(ConcurrentDictionary<TypeTuple, Delegate> hash, TypeTuple tuple, MapType mapType, CompileContext context)
         {
-            var isRoot = _nestedCompiled == null;
-            var visited = _nestedCompiled ??= new Dictionary<(TypeTuple, MapType), TypeAdapterConfig?>();
+            var visited = _nestedCompiled;
             var key = (tuple, mapType);
 
-            // Skip circular references (null), the emitted invoke gets the function at runtime.
-            // They are skipped for any config, because Fork clones the config on every compile.
-            if (visited.TryGetValue(key, out var config) && (config == null || config == this))
+            var NextContext = new CompileContext(context.Config);
+
+            if (context.OvverideContexts.Count > 0)
+                NextContext.OvverideContexts.Push(context.OvverideContexts.Peek());
+
+
+            // Skip circular references (null)
+            // (null) state - We are already in the process of constructing a function for the current types.
+            // (true) state - The function construction process has already been completed.
+            if (visited.TryGetValue(key, out var isRunning) && (isRunning == null || isRunning == true))
                 return;
 
             visited[key] = null;
             try
             {
-                hash[tuple] = Compiler(CreateMapExpression(tuple, mapType));
-                visited[key] = this;
+                hash[tuple] = Compiler(CreateMapExpression(tuple, mapType, NextContext));
+                visited[key] = true;
             }
             finally
             {
-                if (isRoot)
-                    _nestedCompiled = null;
+              //  if (isRoot)
+              //      _nestedCompiled = null;
             }
         }
 
-        internal Expression CreateMapInvokeExpressionBody(Type sourceType, Type destinationType, Expression p)
+        internal Expression CreateMapInvokeExpressionBody(Type sourceType, Type destinationType, Expression p, CompileContext context)
         {
             if (RequireExplicitMapping || RequireExplicitMappingPrimitive)
-                CompileNested(_mapDict, new TypeTuple(sourceType, destinationType), MapType.Map);
+                CompileNested(_mapDict, new TypeTuple(sourceType, destinationType), MapType.Map, context);
             Expression invoker;
             if (this == GlobalSettings)
             {
@@ -619,10 +642,10 @@ namespace Mapster
             return Expression.Call(invoker, "Invoke", null, p);
         }
 
-        internal Expression CreateMapToTargetInvokeExpressionBody(Type sourceType, Type destinationType, Expression p1, Expression p2)
+        internal Expression CreateMapToTargetInvokeExpressionBody(Type sourceType, Type destinationType, Expression p1, Expression p2, CompileContext context)
         {
             if (RequireExplicitMapping || RequireExplicitMappingPrimitive)
-                CompileNested(_mapToTargetDict, new TypeTuple(sourceType, destinationType), MapType.MapToTarget);
+                CompileNested(_mapToTargetDict, new TypeTuple(sourceType, destinationType), MapType.MapToTarget, context);
             var method = (from m in typeof(TypeAdapterConfig).GetMethods(BindingFlags.Instance | BindingFlags.Public)
                 where m.Name == nameof(GetMapToTargetFunction)
                 select m).First().MakeGenericMethod(sourceType, destinationType);
@@ -630,11 +653,11 @@ namespace Mapster
             return Expression.Call(invoker, "Invoke", null, p1, p2);
         }
 
-        private LambdaExpression CreateMapToTargetInvokeExpression(Type sourceType, Type destinationType)
+        private LambdaExpression CreateMapToTargetInvokeExpression(Type sourceType, Type destinationType, CompileContext context)
         {
             var p1 = Expression.Parameter(sourceType);
             var p2 = Expression.Parameter(destinationType);
-            var invoke = CreateMapToTargetInvokeExpressionBody(sourceType, destinationType, p1, p2);
+            var invoke = CreateMapToTargetInvokeExpressionBody(sourceType, destinationType, p1, p2, context);
             return Expression.Lambda(invoke, p1, p2);
         }
 
@@ -724,6 +747,12 @@ namespace Mapster
         private CompileArgument GetCompileArgument(TypeTuple tuple, MapType mapType, CompileContext context)
         {
             var setting = GetMergedSettings(tuple, mapType);
+
+            if (context.OvverideContexts.Contains(tuple))
+            {
+                setting.Fork = null;
+            }
+
             return new CompileArgument
             {
                 SourceType = tuple.Source,
@@ -733,6 +762,8 @@ namespace Mapster
                 Context = context,
                 Settings = setting,
             };
+
+            
         }
 
 

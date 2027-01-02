@@ -122,9 +122,9 @@ namespace Mapster.Adapters
                     !arg.Context.IsSubFunction())
                 {
                     if (destination == null)
-                        return arg.Context.Config.CreateMapInvokeExpressionBody(source.Type, arg.DestinationType, source);
+                        return arg.Context.Config.CreateMapInvokeExpressionBody(source.Type, arg.DestinationType, source, arg.Context);
                     else 
-                        return arg.Context.Config.CreateMapToTargetInvokeExpressionBody(source.Type, arg.DestinationType, source, destination);
+                        return arg.Context.Config.CreateMapToTargetInvokeExpressionBody(source.Type, arg.DestinationType, source, destination, arg.Context);
                 }
                 else
                     return CreateBlockExpressionBody(source, destination, arg);

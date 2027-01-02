@@ -8,6 +8,7 @@ namespace Mapster
     {
         public HashSet<TypeTuple> Running { get; } = new();
         public Stack<TypeAdapterConfig> Configs { get; } = new();
+        public Stack<TypeTuple> OvverideContexts { get; } = new();
         public TypeAdapterConfig Config => Configs.Peek();
         public int? MaxDepth { get; set; }
         public int Depth { get; set; }
