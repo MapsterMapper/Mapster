@@ -498,6 +498,11 @@ namespace Mapster.Tool
                 {
                     setter.Map(setting.TargetPropertyName, name);
                 }
+                else if (setting.Ignore && setter.Settings.DestinationType?.GetMember(name).Length == 0)
+                {
+                    //only exempts the source member, destination member with this name can be mapped from another member
+                    setter.Ignore(name);
+                }
             }
         }
 

@@ -31,10 +31,32 @@ namespace Mapster.Adapters
                     src is LambdaExpression lambda 
                         ? lambda.Apply(arg.MapType, source) 
                         : ExpressionEx.PropertyOrFieldPath(source, (string)src)));
+
+            var sourceTracker = SourceMemberTracker.IsRequired(arg)
+                ? new SourceMemberTracker((ParameterExpression)source, arg)
+                : null;
+            if (sourceTracker != null)
+            {
+                sourceTracker.MarkUsedByConstructor(arg.GetConstructUsing());
+                foreach (var extraSource in sources.Skip(1))
+                    sourceTracker.Visit(extraSource);
+            }
+
             foreach (var destinationMember in destinationMembers)
             {
                 if (ProcessIgnores(arg, destinationMember, out var ignore) && !ctorMapping)
+                {
+                    //source of the member that is explicitly ignored is not forgotten
+                    if (sourceTracker != null && IsExplicitlyIgnored(arg, destinationMember))
+                    {
+                        sourceTracker.MarkSameName(destinationMember);
+                        sourceTracker.Visit((from fn in arg.Settings.ValueAccessingStrategies
+                                from src in sources
+                                select fn(src, destinationMember, arg))
+                            .FirstOrDefault(result => result != null));
+                    }
                     continue;
+                }
 
                 var resolvers = arg.Settings.ValueAccessingStrategies.AsEnumerable();
                 if (arg.Settings.IgnoreNonMapped == true)
@@ -69,6 +91,9 @@ namespace Mapster.Adapters
                     .FirstOrDefault(result => result != null);
                 }
 
+                sourceTracker?.MarkSameName(destinationMember);
+                sourceTracker?.Visit(getter);
+                sourceTracker?.MarkWholeSource(getter, destinationMember.Type);
 
                 if (arg.MapType == MapType.Projection)
                 {
@@ -102,6 +127,7 @@ namespace Mapster.Adapters
                 var nextIgnore = arg.Settings.Ignore.Next((ParameterExpression)source, (ParameterExpression?)destination, destinationMember.Name);
                 var nextResolvers = arg.Settings.Resolvers.Next(arg.Settings.Ignore, (ParameterExpression)source, destinationMember.Name)
                     .ToList();
+                sourceTracker?.MarkUsedBy(nextResolvers);
 
                 var propertyModel = new MemberMapping
                 {
@@ -142,7 +168,9 @@ namespace Mapster.Adapters
                         arg.DestinationType.GetDictionaryType() == null &&
                         arg.SourceType.GetDictionaryType() == null)
                     {
-                        var extra = ValueAccessingStrategy.FindUnflatteningPairs(source, destinationMember, arg)
+                        var pairs = ValueAccessingStrategy.FindUnflatteningPairs(source, destinationMember, arg).ToList();
+                        sourceTracker?.MappedMembers.UnionWith(pairs.Select(it => it.SourceMemberName!));
+                        var extra = pairs
                             .Next(arg.Settings.Ignore, (ParameterExpression)source, destinationMember.Name);
                         nextResolvers.AddRange(extra);
                     }
@@ -183,6 +211,19 @@ namespace Mapster.Adapters
                 throw new InvalidOperationException($"The following members of destination class {arg.DestinationType} do not have a corresponding source member mapped or ignored:{string.Join(",", unmappedDestinationMembers)}");
             }
 
+            if (sourceTracker != null)
+            {
+                arg.MappedSourceMembers.UnionWith(sourceTracker.MappedMembers);
+
+                //constructor and required members are only part of destination, validate when all members are resolved
+                if (!ctorMapping)
+                {
+                    var unmappedSourceMembers = SourceMemberTracker.GetUnmappedMembers(arg);
+                    if (unmappedSourceMembers.Count > 0)
+                        throw new InvalidOperationException($"The following members of source class {arg.SourceType} do not have a corresponding destination member mapped or ignored:{string.Join(",", unmappedSourceMembers)}");
+                }
+            }
+
             return new ClassMapping
             {
                 ConstructorInfo = classModel.ConstructorInfo,
@@ -198,6 +239,14 @@ namespace Mapster.Adapters
                 return true;
 
             return false;
+        }
+
+        private static bool IsExplicitlyIgnored(CompileArgument arg, IMemberModel destinationMember)
+        {
+            return arg.Settings.Ignore.ContainsKey(destinationMember.Name)
+                   || arg.Settings.ShouldMapMember
+                       .Select(predicate => predicate(destinationMember, MemberSide.Destination))
+                       .FirstOrDefault(it => it != null) == false;
         }
 
         protected static bool ProcessIgnores(

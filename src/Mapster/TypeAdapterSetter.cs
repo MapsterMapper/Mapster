@@ -248,6 +248,20 @@ namespace Mapster
             return setter;
         }
 
+        /// <summary>
+        /// Requires every source member to have a corresponding destination member, custom mapping or ignore.
+        /// </summary>
+        /// <param name="setter">Setter of the type pair.</param>
+        /// <param name="value">A boolean value indicating whether to throw when a source member is not mapped.</param>
+        /// <returns>The same setter.</returns>
+        public static TSetter RequireSourceMemberDestination<TSetter>(this TSetter setter, bool value) where TSetter : TypeAdapterSetter
+        {
+            setter.CheckCompiled();
+
+            setter.Settings.RequireSourceMemberDestination = value;
+            return setter;
+        }
+
         public static TSetter GetMemberName<TSetter>(this TSetter setter, Func<IMemberModel, string?> func) where TSetter : TypeAdapterSetter
         {
             setter.CheckCompiled();
@@ -392,6 +406,8 @@ namespace Mapster
                 setter.ShallowCopyForSameType(attr.ShallowCopyForSameType);
             if (attr.GetBooleanSettingValues(nameof(attr.RequireDestinationMemberSource)) != null)
                 setter.RequireDestinationMemberSource(attr.RequireDestinationMemberSource);
+            if (attr.GetBooleanSettingValues(nameof(attr.RequireSourceMemberDestination)) != null)
+                setter.RequireSourceMemberDestination(attr.RequireSourceMemberDestination);
             return setter;
         }
     }
